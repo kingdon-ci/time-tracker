@@ -356,7 +356,10 @@ class EarlyExporter
     else
       "(excluding nonbillable)"
     end
-    "Progress: #{percentage.round(1)}% (#{hours_diff.round(1)} hours #{status_text}) #{filter_status}"
+    output = "Progress: #{percentage.round(1)}% (#{hours_diff.round(1)} hours #{status_text}) #{filter_status}"
+    scheduled_hours = progress[:scheduled_hours].to_f
+    output += "\nScheduled ahead (not counted yet): #{scheduled_hours.round(1)} hours" if scheduled_hours > 0
+    output
   end
 
   def calculate_duration(duration_obj)
@@ -393,7 +396,8 @@ class EarlyExporter
         duration: duration_str,
         duration_hours: parse_duration_to_hours(duration_str),
         note: entry.dig('note', 'text') || '',
-        nonbillable: entry_is_nonbillable?(entry)
+        nonbillable: entry_is_nonbillable?(entry),
+        date: entry_date_et(entry)&.iso8601
       }
     end
 
