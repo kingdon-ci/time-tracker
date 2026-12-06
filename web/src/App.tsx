@@ -4,6 +4,7 @@ import Gauge from './components/Gauge'
 import FuelGauge from './components/FuelGauge'
 import DashboardModal from './components/DashboardModal'
 import { isScheduled, countedEntries, weekdaysThrough, localDateString } from './lib/scheduled'
+import { rollingWindow, missingMonthsLabel } from './lib/rollingComp'
 
 interface ProgressData {
   total_hours: number;
@@ -199,16 +200,15 @@ function App() {
   
   const currentBillableDiff = currentBillableHours - progress.expected_hours;
 
-  // Historical context (for the bank/rolling balance)
+  // Historical context (for the bank/rolling balance): the five calendar months
+  // before the view month. Stale history shows a warning instead of letting
+  // older months slide into the window.
   const historyMonths = historyData?.months || [];
-  
-  const relevantHistoricalMonths = historyMonths
-    .filter(m => {
-      const mDate = new Date(m.year, m.month - 1, 1);
-      return mDate < viewDate;
-    })
-    .slice(-5);
-    
+
+  const { months: relevantHistoricalMonths, missing: missingHistoryMonths } =
+    rollingWindow(historyMonths, viewDate.getFullYear(), viewDate.getMonth() + 1);
+  const historyWarning = missingMonthsLabel(missingHistoryMonths);
+
   const historicalDiff = relevantHistoricalMonths.reduce((sum, m) => sum + m.hours_diff, 0);
   const compTimeBalance = historicalDiff + currentBillableDiff;
   const lookbackCount = relevantHistoricalMonths.length + 1;
@@ -397,6 +397,11 @@ function App() {
                 </span>
               </div>
             </div>
+            {historyWarning && (
+              <div className="history-warning" title="Run make summary-json to archive the missing months">
+                {historyWarning}
+              </div>
+            )}
           </section>
 
           {/* Gauge 3: Fuel Mixture (Past 6 Days) */}
