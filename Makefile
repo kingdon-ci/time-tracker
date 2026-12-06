@@ -1,5 +1,9 @@
-.PHONY: setup build-brain test-brain test-ruby test test-android build install lint format clean all \
-	prep-data spin-deps spin-build spin-up spin-watch today weekly six run this summary-json
+.PHONY: setup build-brain test-brain test-ruby test test-spin test-web test-all test-android build install \
+	lint format clean all help prep-data spin-deps spin-build spin-up spin-watch today weekly six run \
+	this this_month.csv summary-json
+
+# Plain `make` is the everyday CLI report: how this month is going.
+.DEFAULT_GOAL := this
 
 # uv-managed virtualenv used by the legacy Spin Python component build
 SPIN_VENV := legacy/spin-app/time-tracker-service/.venv
@@ -13,6 +17,44 @@ ifeq ($(shell uname), Darwin)
 endif
 
 all: build
+
+help:
+	@echo "Usage: make [target]    (no target = make this)"
+	@echo ""
+	@echo "CLI reports (Ruby; reads .env.local):"
+	@echo "  this          Current month progress -> this_month.csv (default; always re-exports)"
+	@echo "  today         Today and the previous workday -> today.csv"
+	@echo "  weekly        Past 7 days, nonbillable only -> weekly.csv"
+	@echo "  six           Past 6 days, billable + nonbillable -> six.csv"
+	@echo "  run           Last month -> output.csv"
+	@echo "  summary-json  Rebuild history_summary.json for web and Android (backfills finished months)"
+	@echo ""
+	@echo "Dashboard (Spin + React web):"
+	@echo "  spin-watch    Export data, build, and serve with live reload (recommended)"
+	@echo "  spin-up       Export data, build, and serve"
+	@echo "  spin-build    Build the web frontend and the Spin Python component"
+	@echo "  spin-deps     Create/refresh the uv venv with componentize-py and spin-sdk"
+	@echo "  prep-data     Export this month, six days, and the history summary as JSON"
+	@echo ""
+	@echo "Android (Rust brain + Kotlin app):"
+	@echo "  setup         Add the wasm32-wasip1 Rust target"
+	@echo "  build-brain   Build brain.wasm into the Android assets"
+	@echo "  build         Test the brain and app, then assemble the debug APK (also: make all)"
+	@echo "  install       Build and install the debug APK on a connected device"
+	@echo "  lint          cargo clippy + Android lint"
+	@echo "  format        cargo fmt"
+	@echo ""
+	@echo "Tests:"
+	@echo "  test          Ruby CLI tests (what CI runs)"
+	@echo "  test-brain    Rust brain tests"
+	@echo "  test-spin     Spin API (Python) tests"
+	@echo "  test-web      Web dashboard tests (node --test)"
+	@echo "  test-android  Android JVM tests against a fresh brain.wasm"
+	@echo "  test-all      Ruby, brain, Spin and web tests (Android excluded: slow)"
+	@echo ""
+	@echo "Housekeeping:"
+	@echo "  clean         Remove reports, generated JSON, and build outputs"
+	@echo "  help          Show this help"
 
 setup:
 	rustup target add wasm32-wasip1
@@ -29,6 +71,14 @@ test-ruby:
 	ruby legacy/test/run_tests.rb
 
 test: test-ruby
+
+test-spin:
+	python3 -I -m unittest discover -s legacy/spin-app/time-tracker-service/api
+
+test-web:
+	cd web && npm test
+
+test-all: test-ruby test-brain test-spin test-web
 
 test-android: build-brain
 	cd android && chmod +x gradlew && ./gradlew test --no-daemon
@@ -94,10 +144,11 @@ six:
 run:
 	./legacy/hack/runme.sh
 
-this: this_month.csv
-
-this_month.csv:
+# Phony on purpose: an existing this_month.csv must never make this a no-op.
+this:
 	./legacy/hack/this-month.sh
+
+this_month.csv: this
 
 summary-json:
 	@set -a && . ./.env.local && set +a && \
