@@ -5,11 +5,13 @@ on:
     branches: [ main ]
     paths:
       - 'legacy/**'
+      - 'Makefile'
       - '.github/workflows/ruby-ci.yml'
   pull_request:
     branches: [ main ]
     paths:
       - 'legacy/**'
+      - 'Makefile'
       - '.github/workflows/ruby-ci.yml'
 
 jobs:
