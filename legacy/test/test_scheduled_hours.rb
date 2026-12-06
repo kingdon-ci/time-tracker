@@ -91,4 +91,42 @@ class TestScheduledHours < Minitest::Test
     assert_in_delta 8.0, progress[:total_hours], 0.001
     assert_in_delta 0.0, progress[:scheduled_hours], 0.001
   end
+
+  # Happy path: `make this` tells you what is on the calendar but not counted.
+  def test_cli_output_reports_scheduled_hours
+    pto = (21..24).map { |d| december_day(d) }
+    progress = progress_for([december_day(1)] + pto, Date.new(2026, 12, 1), Date.new(2026, 12, 31), Date.new(2026, 12, 4))
+    lines = @exporter.send(:format_progress_output, progress).lines.map(&:chomp)
+
+    assert_equal 2, lines.length
+    assert_match(/\AProgress: 25\.0% \(24\.0 hours under target\)/, lines[0])
+    assert_equal 'Scheduled ahead (not counted yet): 32.0 hours', lines[1]
+  end
+
+  # Negative: with nothing scheduled the output stays a single Progress line.
+  def test_cli_output_without_scheduled_hours_is_one_line
+    progress = progress_for([december_day(1)], Date.new(2026, 12, 1), Date.new(2026, 12, 31), Date.new(2026, 12, 4))
+    output = @exporter.send(:format_progress_output, progress)
+
+    assert_equal 1, output.lines.length
+    refute_match(/Scheduled/, output)
+  end
+
+  # The dashboard JSON needs each entry's New York date to tell worked from scheduled.
+  def test_json_entries_carry_new_york_date
+    require 'tempfile'
+    require 'json'
+    evening = entry('2026-12-05T01:00:00.000', '2026-12-05T03:00:00.000') # 20:00 EST Dec 4
+    pto = december_day(21)
+    Tempfile.create(['data', '.json']) do |file|
+      exporter = EarlyExporter.new(test_mode: true, output_file: file.path, include_nonbillable: true)
+      Date.stub :today, Date.new(2026, 12, 4) do
+        exporter.send(:write_json, [evening, pto], Date.new(2026, 12, 1), Date.new(2026, 12, 31))
+      end
+      data = JSON.parse(File.read(file.path))
+
+      assert_equal %w[2026-12-04 2026-12-21], data['entries'].map { |e| e['date'] }
+      assert_in_delta 8.0, data['progress']['scheduled_hours'], 0.001
+    end
+  end
 end
