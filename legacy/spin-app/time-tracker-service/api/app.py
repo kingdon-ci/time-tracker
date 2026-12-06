@@ -3,6 +3,7 @@ from spin_sdk import variables
 import json
 from datetime import datetime, date, timedelta
 import calendar
+from month_progress import compute_progress
 
 class HttpHandler(Handler):
     async def handle_request(self, request: Request) -> Response:
@@ -201,12 +202,11 @@ class HttpHandler(Handler):
         entries = await self.fetch_entries(token, start_date, end_date)
         
         processed_entries = []
-        total_hours = 0.0
         for e in entries:
             duration_secs = self.calculate_duration_seconds(e.get("duration"))
             duration_hours = duration_secs / 3600.0
             nonbillable = self.is_nonbillable(e)
-            
+
             processed_entries.append({
                 "activity": e.get("activity", {}).get("name", ""),
                 "duration": self.format_duration(duration_secs),
@@ -215,23 +215,10 @@ class HttpHandler(Handler):
                 "nonbillable": nonbillable,
                 "date": self.get_entry_date(e.get("duration"))
             })
-            total_hours += duration_hours
 
-        eff_end = today + timedelta(days=1)
-        weekdays = self.count_weekdays(start_date, eff_end)
-        expected_hours = weekdays * 8.0
-        
         result = {
-            "progress": {
-                "total_hours": total_hours,
-                "expected_hours": expected_hours,
-                "percentage": (total_hours / expected_hours * 100) if expected_hours > 0 else 0,
-                "hours_diff": total_hours - expected_hours,
-                "status": "over" if total_hours >= expected_hours else "under",
-                "weekdays": weekdays,
-                "start_date": start_date.isoformat(),
-                "end_date": end_date.isoformat()
-            },
+            # Future-dated entries (scheduled PTO) stay in the list but don't count yet.
+            "progress": compute_progress(processed_entries, today, start_date, end_date),
             "entries": processed_entries,
             "generated_at": datetime.now().isoformat()
         }
