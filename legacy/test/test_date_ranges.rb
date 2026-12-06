@@ -142,4 +142,20 @@ class TestDateRanges < Minitest::Test
     # Wednesday -> Tuesday
     assert_equal Date.new(2024, 11, 12), @exporter.find_previous_workday(Date.new(2024, 11, 13))
   end
+
+  # `make today` (@): expect 8h for the previous workday and for today.
+  def test_today_and_previous_workday_progress
+    thursday = Date.new(2026, 12, 10)
+    original_argv = ARGV.dup
+    ARGV.replace(['@'])
+
+    with_fixed_date(thursday) do
+      start_date, end_date = @exporter.parse_date_range('@')
+      progress = @exporter.send(:calculate_progress, [], start_date, end_date)
+      assert_equal 2, progress[:weekdays] # Wed Dec 9 + Thu Dec 10
+      assert_in_delta 16.0, progress[:expected_hours], 0.001
+    end
+  ensure
+    ARGV.replace(original_argv)
+  end
 end

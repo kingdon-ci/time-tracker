@@ -165,15 +165,6 @@ class HttpHandler(Handler):
         s = seconds % 60
         return f"{h:02}:{m:02}:{s:02}"
 
-    def count_weekdays(self, start, end):
-        count = 0
-        curr = start
-        while curr < end:
-            if curr.weekday() < 5:
-                count += 1
-            curr += timedelta(days=1)
-        return count
-
     def is_nonbillable(self, entry):
         tags = entry.get("note", {}).get("tags", [])
         if tags:

@@ -277,23 +277,18 @@ class EarlyExporter
     total_hours = sum_hours(counted)
     scheduled_hours = sum_hours(scheduled)
 
-    # Determine effective end date for progress calculation
-    effective_end_date = case ARGV[0]
-    when '@'
-      end_date.to_date.next_day
+    # Preserve the "buggy" 8-hour discount for months before April 2026
+    # so we don't destroy historical comp time balances.
+    if start_date.year < 2026 || (start_date.year == 2026 && start_date.month < 4)
+      eff_end = end_date
     else
-      # Preserve the "buggy" 8-hour discount for months before April 2026
-      # so we don't destroy historical comp time balances.
-      if start_date.year < 2026 || (start_date.year == 2026 && start_date.month < 4)
-        eff_end = end_date
-      else
-        eff_end = end_date.next_day
-      end
-
-      # Never expect hours for days that have not arrived yet: this stops the
-      # current month at today, and gives a future month no workdays at all.
-      [eff_end, today.next_day].min
+      eff_end = end_date.next_day
     end
+
+    # Never expect hours for days that have not arrived yet: this stops the
+    # current month (and the "@" range) at today, and gives a future month
+    # no workdays at all.
+    effective_end_date = [eff_end, today.next_day].min
 
     # Count weekdays up to and including effective_end_date (end_date is exclusive in count_weekdays)
     weekdays = count_weekdays(start_date, effective_end_date)
