@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.ui.draw.alpha
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -118,7 +119,9 @@ data class TargetProgressData(
     val status: String,
     val weekdays: Int,
     val startDate: String,
-    val endDate: String
+    val endDate: String,
+    // Billable hours dated after today (e.g. PTO entered ahead of time): not counted yet.
+    val scheduledHours: Double = 0.0
 )
 
 data class CleanEntryData(
@@ -128,7 +131,11 @@ data class CleanEntryData(
     val note: String,
     val nonbillable: Boolean,
     val date: String?
-)
+) {
+    /** Dated after today: shown as "Coming soon!", counted once its day arrives. */
+    fun isScheduled(today: LocalDate): Boolean =
+        date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.isAfter(today) ?: false
+}
 
 data class SixMixtureDay(
     val date: String,
@@ -164,7 +171,8 @@ fun JSONObject.toTargetProgress() = TargetProgressData(
     status = optString("status", "under"),
     weekdays = optInt("weekdays", 0),
     startDate = optString("start_date", ""),
-    endDate = optString("end_date", "")
+    endDate = optString("end_date", ""),
+    scheduledHours = optDouble("scheduled_hours", 0.0)
 )
 
 fun JSONObject.toCleanEntry() = CleanEntryData(
@@ -839,8 +847,10 @@ fun DashboardScreen(state: UiState.Dashboard, viewModel: TimeTrackerViewModel) {
                 }
             } else {
                 items(state.entries) { entry ->
+                    // Scheduled entries (e.g. PTO) are listed but not counted until their day.
+                    val scheduled = entry.isScheduled(today)
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().alpha(if (scheduled) 0.55f else 1f),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF1C1C24)),
                         shape = RoundedCornerShape(8.dp)
                     ) {
@@ -856,6 +866,9 @@ fun DashboardScreen(state: UiState.Dashboard, viewModel: TimeTrackerViewModel) {
                                 }
                                 entry.date?.let {
                                     Text(it, color = Color.DarkGray, fontSize = 9.sp)
+                                }
+                                if (scheduled) {
+                                    Text("Coming soon!", color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold, fontSize = 10.sp)
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End) {
