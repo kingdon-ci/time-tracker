@@ -53,4 +53,19 @@ class TestMakefile < Minitest::Test
 
     assert_includes output, 'gradlew assembleDebug'
   end
+
+  # Issue #17: TDG's coverage step needs a real tool. `make coverage` measures
+  # the Ruby CLI with simplecov and the Rust brain with cargo-llvm-cov.
+  def test_make_coverage_measures_ruby_and_brain
+    output = make('-n', 'coverage')
+
+    assert_match(%r{COVERAGE=1 ruby legacy/test/run_tests\.rb}, output)
+    assert_includes output, 'cargo llvm-cov'
+  end
+
+  def test_make_help_lists_coverage
+    output = make('help')
+
+    assert_match(/^\s+coverage\s/, output, 'help should list `coverage`')
+  end
 end
