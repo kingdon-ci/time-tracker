@@ -3,6 +3,7 @@ import './App.css'
 import Gauge from './components/Gauge'
 import FuelGauge from './components/FuelGauge'
 import DashboardModal from './components/DashboardModal'
+import { isScheduled, countedEntries, weekdaysThrough, localDateString } from './lib/scheduled'
 
 interface ProgressData {
   total_hours: number;
@@ -67,6 +68,7 @@ function App() {
   const now = new Date();
   const [viewDate, setViewDate] = useState(new Date(now.getFullYear(), now.getMonth(), 1));
   const isCurrentMonth = viewDate.getMonth() === now.getMonth() && viewDate.getFullYear() === now.getFullYear();
+  const todayStr = localDateString(now);
 
   useEffect(() => {
     const fetchData = async (url: string, fallback?: string) => {
@@ -137,22 +139,15 @@ function App() {
           hours_diff = histMonth.hours_diff;
           weekdays = histMonth.weekdays;
         } else {
-          // Calculate dynamically from the historical month entries
-          total_hours = (current.entries || [])
+          // Calculate dynamically from the month's entries. Nothing dated after
+          // today counts yet, so a future month with scheduled PTO reads 0 / 0.
+          const today = localDateString(new Date());
+          total_hours = countedEntries(current.entries || [], today)
             .filter((e: any) => !e.nonbillable)
             .reduce((sum: number, e: any) => sum + e.duration_hours, 0);
-          
-          // Calculate weekdays
-          const [sY, sM, sD] = start_date.split('-').map(Number);
-          const [eY, eM, eD] = end_date.split('-').map(Number);
-          const cur = new Date(sY, sM - 1, sD);
-          const end = new Date(eY, eM - 1, eD);
-          while (cur <= end) {
-            const day = cur.getDay();
-            if (day !== 0 && day !== 6) weekdays++;
-            cur.setDate(cur.getDate() + 1);
-          }
-          
+
+          weekdays = weekdaysThrough(start_date, end_date, today);
+
           expected_hours = weekdays * 8.0;
           hours_diff = total_hours - expected_hours;
           percentage = expected_hours > 0 ? (total_hours / expected_hours) * 100 : 0;
@@ -192,9 +187,13 @@ function App() {
   if (!currentData || !historyData || !sixData) return <div className="error">No data available</div>;
 
   const { progress, entries } = currentData;
-  
+
+  // Scheduled entries (dated after today, e.g. PTO) are listed as "Coming soon!"
+  // but count toward nothing until their day arrives.
+  const workedEntries = countedEntries(entries, todayStr);
+
   // Calculate BILLABLE only for current view
-  const currentBillableHours = entries
+  const currentBillableHours = workedEntries
     .filter(e => !e.nonbillable)
     .reduce((sum, e) => sum + e.duration_hours, 0);
   
@@ -215,7 +214,7 @@ function App() {
   const lookbackCount = relevantHistoricalMonths.length + 1;
 
   // Calculate billable vs nonbillable for this month
-  const monthNonBillable = entries.filter((e: any) => e.nonbillable).reduce((sum: number, e: any) => sum + e.duration_hours, 0);
+  const monthNonBillable = workedEntries.filter((e: any) => e.nonbillable).reduce((sum: number, e: any) => sum + e.duration_hours, 0);
 
   // Calculate billable/nonbillable for Make Six (past 6 days)
   const sixBillable = sixData.entries
@@ -272,7 +271,6 @@ function App() {
   
   let currDateObj = new Date(contextStart);
   
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const endOfViewStr = isCurrentMonth ? todayStr : `${eY}-${String(eM).padStart(2, '0')}-${String(eD).padStart(2, '0')}`;
   const monthStartStr = `${sY}-${String(sM).padStart(2, '0')}-${String(sD).padStart(2, '0')}`;
 
@@ -487,14 +485,20 @@ function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {entries.slice(-15).reverse().map((entry, i) => (
-                    <tr key={i} className={entry.nonbillable ? 'nb-row' : 'b-row'}>
-                      <td><span className={`tag ${entry.nonbillable ? 'tag-nb' : 'tag-b'}`}>{entry.nonbillable ? 'NB' : 'B'}</span></td>
+                  {entries.slice(-15).reverse().map((entry, i) => {
+                    const scheduled = isScheduled(entry, todayStr);
+                    return (
+                    <tr key={i} className={`${entry.nonbillable ? 'nb-row' : 'b-row'}${scheduled ? ' scheduled-row' : ''}`}>
+                      <td>
+                        <span className={`tag ${entry.nonbillable ? 'tag-nb' : 'tag-b'}`}>{entry.nonbillable ? 'NB' : 'B'}</span>
+                        {scheduled && <span className="tag tag-soon" title={`Scheduled for ${entry.date}; not counted until then`}>Coming soon!</span>}
+                      </td>
                       <td>{entry.activity}</td>
                       <td>{entry.duration}</td>
                       <td className="note-cell">{entry.note}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -520,7 +524,7 @@ function App() {
           'The Energy Lab'
         }
         data={{
-          entries: entries,
+          entries: workedEntries,
           progress: progress,
           historyData: historyData,
           sixData: sixData,
