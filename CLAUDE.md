@@ -15,6 +15,7 @@ This file provides guidance for AI assistants working in this repository.
 - `make weekly` - Generate 7-day report (nonbillable only).
 - `make six` - Generate 6-day mixture report.
 - `make summary-json` - Update `web/public/history_summary.json` (includes auto-backfill).
+- `make release-check` - Gate before a tag: the Android history asset runs through the last closed month and is committed, and the version strings match the CHANGELOG.
 - `make test` - Run the Ruby test suite for date/filtering logic.
 - `make coverage` - Ruby coverage (simplecov, `COVERAGE=1`) and brain coverage (cargo-llvm-cov); HTML reports in `coverage/`. Needs `gem install --user-install simplecov -v '~> 0.22'`, `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview`.
 
@@ -39,6 +40,7 @@ EARLY_API_SECRET=your_api_secret_here
 - **Progress Calculation**: 8-hour workday standard (Mon-Fri).
 - **Historical Consistency**: A legacy 8-hour discount exists for months before April 2026; do not modify historical logic to preserve past balances.
 - **Live Data**: `web/public/*.json` are generated dynamically and excluded from Git.
+- **Bundled History**: The Android app reads history only from `android/app/src/main/assets/history_summary.json`. Run `make summary-json` and commit that asset at each month close; the rolling comp sums the five calendar months before the view month and reports any that are missing.
 - **Python toolchain**: `componentize-py`/`spin-sdk` are pinned in `legacy/spin-app/time-tracker-service/api/requirements.txt` and installed with `uv` into the Spin app's own `.venv`. `componentize-py` locates the app's dependencies via `VIRTUAL_ENV`, so Spin builds must run with that venv active.
 
 ## Testing Standards
