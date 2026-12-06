@@ -142,3 +142,98 @@ pub fn compute_target(input: TargetInput) -> TargetResponse {
         generated_at: chrono::Utc::now().to_rfc3339(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Issue #15: entries dated after today (America/New_York) are scheduled
+    // (e.g. PTO entered ahead of time) and must not count toward progress.
+
+    // Early returns UTC timestamps without a zone designator.
+    fn entry(started_at: &str, stopped_at: &str, nonbillable: bool) -> RawTimeEntry {
+        let tags = if nonbillable { r#"[{"label": "nonbillable"}]"# } else { "[]" };
+        serde_json::from_str(&format!(
+            r#"{{"activity": {{"name": "Work"}}, "duration": {{"startedAt": "{}", "stoppedAt": "{}"}}, "note": {{"text": "", "tags": {}}}}}"#,
+            started_at, stopped_at, tags
+        ))
+        .unwrap()
+    }
+
+    // An 8h workday 09:00-17:00 EST (14:00-22:00 UTC) on the given December day.
+    fn december_day(day: u32) -> RawTimeEntry {
+        entry(
+            &format!("2026-12-{:02}T14:00:00.000", day),
+            &format!("2026-12-{:02}T22:00:00.000", day),
+            false,
+        )
+    }
+
+    fn target(today: &str, start: &str, end: &str, entries: Vec<RawTimeEntry>) -> TargetResponse {
+        compute_target(TargetInput {
+            today: today.to_string(),
+            start_date: start.to_string(),
+            end_date: end.to_string(),
+            entries,
+        })
+    }
+
+    #[test]
+    fn future_pto_is_scheduled_not_counted() {
+        let mut entries: Vec<RawTimeEntry> = (1..=4).map(december_day).collect(); // Tue Dec 1 - Fri Dec 4
+        entries.extend((21..=24).map(december_day)); // PTO Mon Dec 21 - Thu Dec 24
+        let out = target("2026-12-04", "2026-12-01", "2026-12-31", entries);
+
+        assert_eq!(out.progress.weekdays, 4);
+        assert_eq!(out.progress.expected_hours, 32.0);
+        assert_eq!(out.progress.billable_hours, 32.0);
+        assert_eq!(out.progress.total_hours, 32.0);
+        assert_eq!(out.progress.hours_diff, 0.0);
+        assert_eq!(out.progress.scheduled_hours, 32.0);
+        // Scheduled entries stay listed so the UI can show them as coming soon.
+        assert_eq!(out.entries.len(), 8);
+    }
+
+    #[test]
+    fn entry_late_today_in_new_york_still_counts() {
+        // 20:00-22:00 EST on Dec 4 is already Dec 5 in UTC.
+        let out = target("2026-12-04", "2026-12-01", "2026-12-31",
+            vec![entry("2026-12-05T01:00:00.000", "2026-12-05T03:00:00.000", false)]);
+
+        assert_eq!(out.progress.billable_hours, 2.0);
+        assert_eq!(out.progress.scheduled_hours, 0.0);
+    }
+
+    #[test]
+    fn future_nonbillable_entry_counts_nowhere_yet() {
+        let out = target("2026-12-04", "2026-12-01", "2026-12-31",
+            vec![entry("2026-12-21T14:00:00.000", "2026-12-21T15:00:00.000", true)]);
+
+        assert_eq!(out.progress.total_hours, 0.0);
+        assert_eq!(out.progress.billable_hours, 0.0);
+        assert_eq!(out.progress.scheduled_hours, 0.0);
+    }
+
+    #[test]
+    fn future_month_expects_nothing_yet() {
+        let out = target("2026-12-04", "2027-01-01", "2027-01-31",
+            vec![entry("2027-01-04T14:00:00.000", "2027-01-04T22:00:00.000", false)]);
+
+        assert_eq!(out.progress.weekdays, 0);
+        assert_eq!(out.progress.expected_hours, 0.0);
+        assert_eq!(out.progress.billable_hours, 0.0);
+        assert_eq!(out.progress.hours_diff, 0.0);
+        assert_eq!(out.progress.scheduled_hours, 8.0);
+    }
+
+    #[test]
+    fn past_month_counts_every_weekday_and_entry() {
+        // November 2026 has 21 weekdays; viewed from December it is complete.
+        let out = target("2026-12-04", "2026-11-01", "2026-11-30",
+            vec![entry("2026-11-30T14:00:00.000", "2026-11-30T22:00:00.000", false)]);
+
+        assert_eq!(out.progress.weekdays, 21);
+        assert_eq!(out.progress.billable_hours, 8.0);
+        assert_eq!(out.progress.scheduled_hours, 0.0);
+    }
+}
