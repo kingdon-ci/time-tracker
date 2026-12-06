@@ -111,3 +111,126 @@ pub fn compute_history_summary(input: HistoryInput) -> HistoryOutput {
         months: all_months,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Issue #19: the rolling comp is the five calendar months before the view
+    // month plus the live month. When history is stale, older months must not
+    // slide into the window, and the gap has to be reported.
+
+    fn month(year: i32, month: i32, hours_diff: f64) -> HistoryMonth {
+        HistoryMonth {
+            year,
+            month,
+            total_hours: 160.0 + hours_diff,
+            expected_hours: 160.0,
+            hours_diff,
+            percentage: 100.0,
+            weekdays: 20,
+            moving_avg_4m: None,
+        }
+    }
+
+    fn summary(view_year: i32, view_month: i32, live_diff: f64, history: Vec<HistoryMonth>) -> HistoryOutput {
+        compute_history_summary(HistoryInput {
+            view_year,
+            view_month,
+            current_month_diff: live_diff,
+            history,
+        })
+    }
+
+    #[test]
+    fn contiguous_history_sums_the_five_preceding_months() {
+        // Jun-Nov 2026 on file, viewing December: the window is Jul-Nov.
+        let history = vec![
+            month(2026, 6, 100.0), // outside the window
+            month(2026, 7, 1.0),
+            month(2026, 8, 2.0),
+            month(2026, 9, 3.0),
+            month(2026, 10, 4.0),
+            month(2026, 11, 5.0),
+        ];
+        let out = summary(2026, 12, -0.5, history);
+
+        assert_eq!(out.historical_diff, 15.0);
+        assert_eq!(out.comp_time_balance, 14.5);
+        assert_eq!(out.lookback_count, 6);
+        assert!(out.missing_months.is_empty());
+    }
+
+    #[test]
+    fn stale_history_does_not_borrow_older_months() {
+        // History stops at September, viewing December: October and November
+        // are missing, and May/June must not take their place.
+        let history = vec![
+            month(2026, 5, 100.0),
+            month(2026, 6, 100.0),
+            month(2026, 7, 1.0),
+            month(2026, 8, 2.0),
+            month(2026, 9, 3.0),
+        ];
+        let out = summary(2026, 12, -0.5, history);
+
+        assert_eq!(out.historical_diff, 6.0);
+        assert_eq!(out.comp_time_balance, 5.5);
+        assert_eq!(out.lookback_count, 4);
+        assert_eq!(out.missing_months, vec!["2026-10", "2026-11"]);
+    }
+
+    #[test]
+    fn months_before_history_began_are_not_missing() {
+        // Tracking started in November 2024: Aug-Oct 2024 were never expected.
+        let history = vec![month(2024, 11, 1.0), month(2024, 12, 2.0)];
+        let out = summary(2025, 1, 0.0, history);
+
+        assert_eq!(out.historical_diff, 3.0);
+        assert_eq!(out.lookback_count, 3);
+        assert!(out.missing_months.is_empty());
+    }
+
+    #[test]
+    fn empty_history_reports_nothing_missing() {
+        let out = summary(2026, 12, -0.5, vec![]);
+
+        assert_eq!(out.historical_diff, 0.0);
+        assert_eq!(out.comp_time_balance, -0.5);
+        assert_eq!(out.lookback_count, 1);
+        assert!(out.missing_months.is_empty());
+    }
+
+    #[test]
+    fn window_and_gaps_cross_a_year_boundary() {
+        // Viewing February 2027: the window is Sep 2026 - Jan 2027.
+        let history = vec![
+            month(2026, 8, 100.0), // outside the window
+            month(2026, 9, 1.0),
+            month(2026, 10, 2.0),
+            month(2026, 12, 4.0),
+        ];
+        let out = summary(2027, 2, 0.0, history);
+
+        assert_eq!(out.historical_diff, 7.0);
+        assert_eq!(out.lookback_count, 4);
+        assert_eq!(out.missing_months, vec!["2026-11", "2027-01"]);
+    }
+
+    #[test]
+    fn view_month_on_file_still_uses_the_live_diff() {
+        // Paging back to a month that is already archived keeps using the
+        // live figure for that month (v0.6.1 behaviour).
+        let history = vec![
+            month(2026, 9, 1.0),
+            month(2026, 10, 2.0),
+            month(2026, 11, -9.0),
+        ];
+        let out = summary(2026, 11, -1.0, history);
+
+        assert_eq!(out.historical_diff, 3.0);
+        assert_eq!(out.comp_time_balance, 2.0);
+        assert_eq!(out.lookback_count, 3);
+        assert!(out.missing_months.is_empty());
+    }
+}
