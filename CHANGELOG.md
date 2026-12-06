@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.7.0 - Scheduled Time & Plain `make` (Unreleased)
+
+### New Features
+
+**Scheduled time: "Coming soon!" (#15):**
+- PTO and holidays entered ahead of time are now *scheduled*, not worked. Entries dated after today (America/New_York) no longer count toward pacing, the rolling comp balance, or the monthly trend. Four days of December PTO used to read as "31.4 hours over target" on Dec 6; the month now reads 0.6 hours under, with 32 hours scheduled.
+- New `scheduled_hours` in the WASM brain (`compute_monthly_target`), the Spin `/api/data` progress, and the Ruby CLI/JSON exports.
+- `make this` prints `Scheduled ahead (not counted yet): N hours` when anything is scheduled.
+- The web Activity Stream and the Android entry list show scheduled entries dimmed with a "Coming soon!" tag.
+- A month that has not started yet expects nothing (0 expected, 0 counted) instead of showing a full month's deficit.
+
+**Plain `make` is the month report again (#16):**
+- `make` with no target runs `make this`; `make all` still builds Android.
+- `make this` always re-exports: an existing `this_month.csv` no longer turns it into a no-op, so `make clean` is no longer needed first.
+- New `make help`, plus `test-spin`, `test-web` and `test-all` targets.
+
+### Dependencies & Tooling
+- The Spin Python component builds from a uv-managed venv (`make spin-deps`) with `componentize-py` 0.25.1 and `spin-sdk` 4.0.0 pinned, replacing the Homebrew `componentize-py`.
+- Web tests run on Node's built-in test runner (`npm test`), with no new dependencies.
+- The Spin API's progress math moved to `month_progress.py` so it can be unit tested without `spin_sdk`.
+- Ruby dashboard JSON entries now carry their America/New_York `date`.
+
+### Tests
+- Ruby: 14 → 27 runs (scheduled hours, `make` behavior, `@` range characterization).
+- Rust brain: 16 → 21. New suites: Spin API (5), web (7), Android JVM (+3).
+
 ## v0.6.2 - Gauge Layout Precision & August 2026 Ledger Sync (2026-09-01)
 
 ### Bug Fixes & Improvements
