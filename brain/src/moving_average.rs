@@ -26,7 +26,16 @@ pub struct HistoryOutput {
     pub comp_time_balance: f64,
     pub lookback_count: i32,
     pub historical_diff: f64,
+    /// "YYYY-MM" for each of the five calendar months before the view month
+    /// that history should cover (it starts earlier) but has no record for.
+    /// Not empty means the history is stale and the balance is incomplete.
+    pub missing_months: Vec<String>,
     pub months: Vec<HistoryMonth>,
+}
+
+/// Months since year 0, so calendar months can be compared and stepped through.
+fn month_ordinal(year: i32, month: i32) -> i32 {
+    year * 12 + (month - 1)
 }
 
 pub fn compute_history_summary(input: HistoryInput) -> HistoryOutput {
@@ -50,11 +59,11 @@ pub fn compute_history_summary(input: HistoryInput) -> HistoryOutput {
         }
     }
 
-    // If view month is not found, insert a temporary one
-    let (target_diff, idx_for_comp) = match view_idx {
+    // The view month always uses the live diff. If it is not on file, insert a temporary one
+    let target_diff = input.current_month_diff;
+    match view_idx {
         Some(idx) => {
             all_months[idx].hours_diff = input.current_month_diff;
-            (input.current_month_diff, idx)
         },
         None => {
             let temp_month = HistoryMonth {
@@ -75,8 +84,6 @@ pub fn compute_history_summary(input: HistoryInput) -> HistoryOutput {
                     a.month.cmp(&b.month)
                 }
             });
-            let new_idx = all_months.iter().position(|m| m.year == input.view_year && m.month == input.view_month).unwrap();
-            (input.current_month_diff, new_idx)
         }
     };
 
@@ -92,14 +99,28 @@ pub fn compute_history_summary(input: HistoryInput) -> HistoryOutput {
         }
     }
 
-    // Calculate Rolling Comp (sum of up to 5 preceding months + target month's diff)
+    // Calculate Rolling Comp: the five calendar months before the view month,
+    // plus the view month's diff. A month that is not on file is never replaced
+    // by an older one: it is reported as missing instead, unless it predates
+    // the start of history.
     let mut historical_diff = 0.0;
     let mut lookback_count = 1;
-    
-    let start_idx = idx_for_comp.saturating_sub(5);
-    for month in &all_months[start_idx..idx_for_comp] {
-        historical_diff += month.hours_diff;
-        lookback_count += 1;
+    let mut missing_months = Vec::new();
+
+    let view_ordinal = month_ordinal(input.view_year, input.view_month);
+    let first_ordinal = input.history.iter().map(|m| month_ordinal(m.year, m.month)).min();
+    for ordinal in (view_ordinal - 5)..view_ordinal {
+        match all_months.iter().find(|m| month_ordinal(m.year, m.month) == ordinal) {
+            Some(month) => {
+                historical_diff += month.hours_diff;
+                lookback_count += 1;
+            }
+            None => {
+                if first_ordinal.is_some_and(|first| ordinal > first) {
+                    missing_months.push(format!("{:04}-{:02}", ordinal.div_euclid(12), ordinal.rem_euclid(12) + 1));
+                }
+            }
+        }
     }
 
     let comp_time_balance = historical_diff + target_diff;
@@ -108,6 +129,7 @@ pub fn compute_history_summary(input: HistoryInput) -> HistoryOutput {
         comp_time_balance: (comp_time_balance * 100.0).round() / 100.0,
         lookback_count,
         historical_diff: (historical_diff * 100.0).round() / 100.0,
+        missing_months,
         months: all_months,
     }
 }
