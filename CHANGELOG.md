@@ -22,8 +22,16 @@
 - The Spin API's progress math moved to `month_progress.py` so it can be unit tested without `spin_sdk`.
 - Ruby dashboard JSON entries now carry their America/New_York `date`.
 
+**Dependency update pass (#17):**
+- Rust brain: `brain/Cargo.lock` is now committed for reproducible `brain.wasm` builds. serde 1.0.229, serde_json 1.0.156, chrono 0.4.45. `make lint` (clippy `-D warnings`) passes again on Rust 1.95: no references to `static mut` buffers, plus range-contains, `saturating_sub` and slice-iteration cleanups. No behavior change.
+- Android toolchain: Gradle 9.5.0 → 9.9.3, AGP 9.1.0 → 9.5.3, Kotlin 2.2.10 → 2.5.0, compileSdk 35 → 37 (targetSdk stays 35), JVM target 1.8 → 11. `kotlinOptions` is replaced by `kotlin { compilerOptions }`.
+- Android libraries: Compose BOM 2024.06.00 → 2026.09.00 (Compose 1.12.1, Material3 1.4.0, plus explicit `material-icons-core`), OkHttp 4.12.0 → 5.5.1, core-ktx 1.12.0 → 1.19.1, activity-compose 1.8.2 → 1.13.0, lifecycle 2.7.0 → 2.11.1, security-crypto 1.1.0-alpha06 → 1.1.0, kotlinx-serialization-json 1.6.3 → 1.13.0, org.json 20240303 → 20260814, androidx.test.ext:junit 1.1.5 → 1.3.0, espresso 3.5.1 → 3.7.0. Chicory 1.7.5 and junit 4.13.2 are already the latest.
+- Web (within semver): react/react-dom 19.3.1, vite 8.4.1, @vitejs/plugin-react 6.3.1, typescript-eslint 8.74.0, eslint/@eslint/js 9.39.5, globals 17.15.0, @types/react 19.3.3, @types/react-dom 19.3.0, @types/node 24.19.4, eslint-plugin-react-refresh 0.5.8, puppeteer 24.43.1. Root: puppeteer 24.43.1, playwright 1.65.2.
+- Spin Python: unchanged. `componentize-py` 0.25.1 is the latest release, and `spin-sdk` stays on 4.0.0 (5.0.0 targets the `spin:up/http-trigger@4.1.0` world).
+- New `make coverage`: simplecov 0.22 for the Ruby CLI (`COVERAGE=1`) and cargo-llvm-cov for the brain, with reports in `coverage/`.
+
 ### Tests
-- Ruby: 14 → 27 runs (scheduled hours, `make` behavior, `@` range characterization).
+- Ruby: 14 → 29 runs (scheduled hours, `make` behavior including `make coverage`, `@` range characterization).
 - Rust brain: 16 → 21. New suites: Spin API (5), web (7), Android JVM (+3).
 
 ## v0.6.2 - Gauge Layout Precision & August 2026 Ledger Sync (2026-09-01)
