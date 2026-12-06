@@ -1,5 +1,8 @@
 .PHONY: setup build-brain test-brain test-ruby test test-android build install lint format clean all \
-	prep-data spin-build spin-up spin-watch today weekly six run this summary-json
+	prep-data spin-deps spin-build spin-up spin-watch today weekly six run this summary-json
+
+# uv-managed virtualenv used by the legacy Spin Python component build
+SPIN_VENV := legacy/spin-app/time-tracker-service/.venv
 
 # Detect Android Studio JBR path on macOS
 AS_JDK := /Applications/Android Studio.app/Contents/jbr/Contents/Home/bin
@@ -58,17 +61,24 @@ prep-data:
 	INCLUDE_NONBILLABLE=true OUTPUT_FILE=web/public/six.json ruby legacy/export.rb 6 && \
 	ruby legacy/generate_summary.rb
 
-spin-build: prep-data
+# Create/refresh the Python env that provides `componentize-py` for spin build
+spin-deps:
+	test -d $(SPIN_VENV) || uv venv $(SPIN_VENV) --python 3.12
+	uv pip install --python $(SPIN_VENV) -r legacy/spin-app/time-tracker-service/api/requirements.txt
+
+spin-build: prep-data spin-deps
 	cd web && npm run build
-	cd legacy/spin-app/time-tracker-service && spin build
+	. $(SPIN_VENV)/bin/activate && cd legacy/spin-app/time-tracker-service && spin build
 
 spin-up: prep-data spin-build
 	@set -a && . ./.env.local && set +a && \
+	. $(SPIN_VENV)/bin/activate && \
 	cd legacy/spin-app/time-tracker-service && \
 	spin up --variable early_api_key=$$EARLY_API_KEY --variable early_api_secret=$$EARLY_API_SECRET
 
-spin-watch: prep-data
+spin-watch: prep-data spin-deps
 	@set -a && . ./.env.local && set +a && \
+	. $(SPIN_VENV)/bin/activate && \
 	cd legacy/spin-app/time-tracker-service && \
 	spin watch --variable early_api_key=$$EARLY_API_KEY --variable early_api_secret=$$EARLY_API_SECRET
 

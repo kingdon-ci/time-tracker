@@ -11,3 +11,4 @@ web/public/history_summary.json
 web/public/six.json
 .groq-session-*
 node_modules/
+.venv/
