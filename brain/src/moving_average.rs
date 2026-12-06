@@ -96,9 +96,9 @@ pub fn compute_history_summary(input: HistoryInput) -> HistoryOutput {
     let mut historical_diff = 0.0;
     let mut lookback_count = 1;
     
-    let start_idx = if idx_for_comp >= 5 { idx_for_comp - 5 } else { 0 };
-    for i in start_idx..idx_for_comp {
-        historical_diff += all_months[i].hours_diff;
+    let start_idx = idx_for_comp.saturating_sub(5);
+    for month in &all_months[start_idx..idx_for_comp] {
+        historical_diff += month.hours_diff;
         lookback_count += 1;
     }
 
