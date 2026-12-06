@@ -29,7 +29,7 @@ class ApiClient(private val apiKey: String, private val apiSecret: String) {
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
-            val body = response.body?.string() ?: return null
+            val body = response.body.string()
             return JSONObject(body).optString("token", null)
         }
     }
@@ -61,7 +61,7 @@ class ApiClient(private val apiKey: String, private val apiSecret: String) {
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Failed to fetch time entries: ${response.code}")
-            val bodyStr = response.body?.string() ?: "[]"
+            val bodyStr = response.body.string()
             // The Early API returns either a flat array of entries or an object with "timeEntries"/"data"
             // Let's normalize it to a flat array string if it's an object
             if (bodyStr.trim().startsWith("{")) {
