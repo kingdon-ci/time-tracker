@@ -17,6 +17,9 @@ pub struct TargetProgress {
     pub expected_hours: f64,
     pub percentage: f64,
     pub hours_diff: f64,
+    /// Billable hours dated after today (e.g. PTO entered ahead of time):
+    /// on the calendar, but not counted toward progress yet.
+    pub scheduled_hours: f64,
     pub status: String,
     pub weekdays: i32,
     pub start_date: String,
@@ -73,13 +76,10 @@ pub fn compute_target(input: TargetInput) -> TargetResponse {
     let end_date = NaiveDate::parse_from_str(&input.end_date, "%Y-%m-%d")
         .unwrap_or_else(|_| NaiveDate::from_ymd_opt(2026, 1, 31).unwrap());
 
-    let is_current_month = today >= start_date && today <= end_date;
-    
-    let eff_end = if is_current_month {
-        today.succ_opt().unwrap_or(today)
-    } else {
-        end_date.succ_opt().unwrap_or(end_date)
-    };
+    // Never expect hours for days that have not arrived yet: this stops the
+    // current month at today, and gives a future month no workdays at all.
+    let last_counted_day = end_date.min(today);
+    let eff_end = last_counted_day.succ_opt().unwrap_or(last_counted_day);
 
     let weekdays = count_weekdays(start_date, eff_end);
 
@@ -87,16 +87,27 @@ pub fn compute_target(input: TargetInput) -> TargetResponse {
 
     let mut total_hours = 0.0;
     let mut billable_hours = 0.0;
+    let mut scheduled_hours = 0.0;
     let mut clean_entries = Vec::new();
 
     for entry in &input.entries {
         let hours = entry.duration_hours();
         let nonbillable = entry.is_nonbillable();
         let date_str = entry.entry_date();
-        
-        total_hours += hours;
-        if !nonbillable {
-            billable_hours += hours;
+        let is_scheduled = date_str
+            .as_deref()
+            .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+            .is_some_and(|d| d > today);
+
+        if is_scheduled {
+            if !nonbillable {
+                scheduled_hours += hours;
+            }
+        } else {
+            total_hours += hours;
+            if !nonbillable {
+                billable_hours += hours;
+            }
         }
 
         let activity_name = entry.activity.as_ref()
@@ -130,6 +141,7 @@ pub fn compute_target(input: TargetInput) -> TargetResponse {
         expected_hours: (expected_hours * 100.0).round() / 100.0,
         percentage: (percentage * 10.0).round() / 10.0,
         hours_diff: (hours_diff * 100.0).round() / 100.0,
+        scheduled_hours: (scheduled_hours * 100.0).round() / 100.0,
         status: if hours_diff >= 0.0 { "over".to_string() } else { "under".to_string() },
         weekdays,
         start_date: input.start_date,
