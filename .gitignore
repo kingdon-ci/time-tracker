@@ -12,3 +12,4 @@ web/public/six.json
 .groq-session-*
 node_modules/
 .venv/
+/coverage/

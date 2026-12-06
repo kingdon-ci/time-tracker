@@ -16,6 +16,7 @@ This file provides guidance for AI assistants working in this repository.
 - `make six` - Generate 6-day mixture report.
 - `make summary-json` - Update `web/public/history_summary.json` (includes auto-backfill).
 - `make test` - Run the Ruby test suite for date/filtering logic.
+- `make coverage` - Ruby coverage (simplecov, `COVERAGE=1`) and brain coverage (cargo-llvm-cov); HTML reports in `coverage/`. Needs `gem install --user-install simplecov -v '~> 0.22'`, `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview`.
 
 ### Environment Setup
 Required `.env.local`:

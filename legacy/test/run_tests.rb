@@ -1,6 +1,24 @@
 #!/usr/bin/env ruby
 
 # Simple test runner that executes all test files
+
+# `make coverage` sets COVERAGE=1. SimpleCov has to start before any code
+# under test is loaded. simplecov 0.22 is the last line that runs on Ruby 2.6.
+if ENV['COVERAGE']
+  begin
+    require 'simplecov'
+  rescue LoadError
+    abort "COVERAGE=1 needs simplecov: gem install --user-install simplecov -v '~> 0.22' (or bundle install)"
+  end
+  SimpleCov.start do
+    root File.expand_path('../..', __dir__)
+    coverage_dir 'coverage/ruby'
+    add_filter '/legacy/test/'
+    add_filter '/node_modules/'
+    enable_coverage :branch
+  end
+end
+
 require 'minitest/autorun'
 
 # Add the project root to the load path

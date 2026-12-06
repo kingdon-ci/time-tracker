@@ -1,6 +1,6 @@
 .PHONY: setup build-brain test-brain test-ruby test test-spin test-web test-all test-android build install \
 	lint format clean all help prep-data spin-deps spin-build spin-up spin-watch today weekly six run \
-	this this_month.csv summary-json
+	this this_month.csv summary-json coverage coverage-ruby coverage-brain
 
 # Plain `make` is the everyday CLI report: how this month is going.
 .DEFAULT_GOAL := this
@@ -51,6 +51,7 @@ help:
 	@echo "  test-web      Web dashboard tests (node --test)"
 	@echo "  test-android  Android JVM tests against a fresh brain.wasm"
 	@echo "  test-all      Ruby, brain, Spin and web tests (Android excluded: slow)"
+	@echo "  coverage      Ruby (simplecov) and brain (cargo-llvm-cov) coverage -> coverage/"
 	@echo ""
 	@echo "Housekeeping:"
 	@echo "  clean         Remove reports, generated JSON, and build outputs"
@@ -80,6 +81,18 @@ test-web:
 
 test-all: test-ruby test-brain test-spin test-web
 
+# Coverage reports land in coverage/ruby and coverage/brain/html.
+# Needs: gem install --user-install simplecov -v '~> 0.22' (or bundle install),
+#        cargo install cargo-llvm-cov && rustup component add llvm-tools-preview
+coverage: coverage-ruby coverage-brain
+
+coverage-ruby:
+	COVERAGE=1 ruby legacy/test/run_tests.rb
+
+coverage-brain:
+	cd brain && cargo llvm-cov --html --output-dir ../coverage/brain
+	cd brain && cargo llvm-cov report --summary-only
+
 test-android: build-brain
 	cd android && chmod +x gradlew && ./gradlew test --no-daemon
 
@@ -102,7 +115,7 @@ clean:
 	rm -f android/app/src/main/assets/brain.wasm
 	rm -f this_month.csv output.csv six.csv weekly.csv today.csv
 	rm -f web/public/data.json web/public/six.json web/public/history_summary.json
-	rm -rf web/dist
+	rm -rf web/dist coverage
 
 prep-data:
 	@echo "Preparing dashboard data..."
