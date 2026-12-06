@@ -42,22 +42,12 @@ pub fn compute_history_summary(input: HistoryInput) -> HistoryOutput {
     let mut all_months = input.history.clone();
     
     // Sort months chronologically
-    all_months.sort_by(|a, b| {
-        if a.year != b.year {
-            a.year.cmp(&b.year)
-        } else {
-            a.month.cmp(&b.month)
-        }
-    });
+    all_months.sort_by_key(|m| month_ordinal(m.year, m.month));
 
     // Find the index of the view month
-    let mut view_idx = None;
-    for (idx, m) in all_months.iter().enumerate() {
-        if m.year == input.view_year && m.month == input.view_month {
-            view_idx = Some(idx);
-            break;
-        }
-    }
+    let view_idx = all_months
+        .iter()
+        .position(|m| m.year == input.view_year && m.month == input.view_month);
 
     // The view month always uses the live diff. If it is not on file, insert a temporary one
     let target_diff = input.current_month_diff;
@@ -77,13 +67,7 @@ pub fn compute_history_summary(input: HistoryInput) -> HistoryOutput {
                 moving_avg_4m: None,
             };
             all_months.push(temp_month);
-            all_months.sort_by(|a, b| {
-                if a.year != b.year {
-                    a.year.cmp(&b.year)
-                } else {
-                    a.month.cmp(&b.month)
-                }
-            });
+            all_months.sort_by_key(|m| month_ordinal(m.year, m.month));
         }
     };
 
