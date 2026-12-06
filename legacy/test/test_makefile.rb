@@ -68,4 +68,17 @@ class TestMakefile < Minitest::Test
 
     assert_match(/^\s+coverage\s/, output, 'help should list `coverage`')
   end
+
+  # Issue #19: the gate before a tag (history asset current, versions agree).
+  def test_make_release_check_runs_the_release_check
+    output = make('-n', 'release-check')
+
+    assert_includes output, 'ruby legacy/release_check.rb'
+  end
+
+  def test_make_help_lists_release_check
+    output = make('help')
+
+    assert_match(/^\s+release-check\s/, output, 'help should list `release-check`')
+  end
 end
