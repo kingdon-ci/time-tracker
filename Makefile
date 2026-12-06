@@ -1,6 +1,6 @@
 .PHONY: setup build-brain test-brain test-ruby test test-spin test-web test-all test-android build install \
 	lint format clean all help prep-data spin-deps spin-build spin-up spin-watch today weekly six run \
-	this this_month.csv summary-json coverage coverage-ruby coverage-brain
+	this this_month.csv summary-json coverage coverage-ruby coverage-brain release-check
 
 # Plain `make` is the everyday CLI report: how this month is going.
 .DEFAULT_GOAL := this
@@ -52,6 +52,9 @@ help:
 	@echo "  test-android  Android JVM tests against a fresh brain.wasm"
 	@echo "  test-all      Ruby, brain, Spin and web tests (Android excluded: slow)"
 	@echo "  coverage      Ruby (simplecov) and brain (cargo-llvm-cov) coverage -> coverage/"
+	@echo ""
+	@echo "Release:"
+	@echo "  release-check Before tagging: history asset through last month and committed, versions agree"
 	@echo ""
 	@echo "Housekeeping:"
 	@echo "  clean         Remove reports, generated JSON, and build outputs"
@@ -166,3 +169,8 @@ this_month.csv: this
 summary-json:
 	@set -a && . ./.env.local && set +a && \
 	ruby legacy/generate_summary.rb
+
+# The gate before a tag: fails when the Android history asset is behind or
+# uncommitted, or when the version strings and the CHANGELOG disagree.
+release-check:
+	@ruby legacy/release_check.rb
