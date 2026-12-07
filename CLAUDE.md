@@ -43,6 +43,12 @@ EARLY_API_SECRET=your_api_secret_here
 - **Bundled History**: The Android app reads history only from `android/app/src/main/assets/history_summary.json`. Run `make summary-json` and commit that asset at each month close; the rolling comp sums the five calendar months before the view month and reports any that are missing.
 - **Python toolchain**: `componentize-py`/`spin-sdk` are pinned in `legacy/spin-app/time-tracker-service/api/requirements.txt` and installed with `uv` into the Spin app's own `.venv`. `componentize-py` locates the app's dependencies via `VIRTUAL_ENV`, so Spin builds must run with that venv active.
 
+## Alcove Pages
+- **What**: Alcove is private page hosting on the home network (host `chudmax`, http://alcove.chudmax:8090). Pages made for this repo are published there with the `publish_page` tool of the `alcove@urmanac` plugin, never to claude.ai.
+- **This repo's page**: "Time Tracker in C4", page id `3x2dcvuca4eq5y2x`, source `.claude/alcove/time-tracker-c4.html`. It holds the "How it works" explainer and the C4 diagrams.
+- **How**: Follow the `alcove-page` skill (`.claude/skills/alcove-page/SKILL.md`) for plugin setup, local preview (`alcove-page` in `.claude/launch.json`, port 8791), publishing and the checksum check. These three files are tracked; the rest of `.claude/` (worktrees, local settings) is machine-local and ignored. Commit the page source with the publish, so the tracked file is the one that is live.
+- **Approvals**: Each page is served from its own generated subdomain (`<page id>.alcove.chudmax:8090`). The desktop app's browser asks the owner before it reads a page there or runs JavaScript on it. The JavaScript prompt offers only "Deny" and "Allow once", so it returns on every JavaScript call. This is intended: the owner has decided not to add Alcove to Allowed sites, so do not ask for that or work around it. Do the checking on localhost, confirm the published copy by checksum, and open the live page only when a look at the real host is needed, in as few calls as possible. Publishing with `publish_page` is separate from those browser prompts: it runs without a prompt while the owner's allow rule `mcp__plugin_alcove_alcove__*` is in `~/.claude/settings.json`. Claude does not add or change that rule.
+
 ## Testing Standards
 - Ruby logic: Tested in `test/` using Minitest.
 - Dashboard: Visual regression testing via `dashboard-mobile-debugger` skill (Puppeteer).

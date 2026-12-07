@@ -13,3 +13,7 @@ web/public/six.json
 node_modules/
 .venv/
 /coverage/
+# Claude Code: machine-local state. The skill, page source and launch.json under .claude/ are tracked.
+.claude/worktrees/
+.claude/settings.local.json
+.claude/*.restored.json
