@@ -114,6 +114,7 @@ The legacy Spin-based web dashboard and Ruby CLI tools have been relocated to th
 ### Ruby CLI & Monthly Archival Workflow
 
 - **`make summary-json`**: **Monthly Month-Close Archival**. Automatically detects and backfills completed past months from the Early API into `history/YYYY_MM_history.csv`, recalculates the 4-month moving averages, and synchronizes `history_summary.json` across both `web/public/` and `android/app/src/main/assets/`. Run this at the start of each new month (e.g., September 1 for August).
+- **`make release-check`**: The gate before a tag. Fails when the Android history asset does not run through the last closed month or has uncommitted changes, or when the version strings and the CHANGELOG disagree.
 - **`make this`**: Quick progress report for the current month (`this_month.csv`).
 - **`make today`**: Generates a report of today's activities (`today.csv`).
 - **`make weekly`**: Generates a 7-day nonbillable report (`weekly.csv`).

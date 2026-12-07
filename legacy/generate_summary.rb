@@ -92,7 +92,9 @@ class SummaryGenerator
     # For historical files, they are usually full months.
     
     total_hours = 0.0
-    CSV.foreach(file, headers: true) do |row|
+    # History is UTF-8 whatever the locale says: with no LANG (cron, launchd,
+    # CI) Ruby would read it as US-ASCII and abort on the first accented note.
+    CSV.foreach(file, headers: true, encoding: 'UTF-8') do |row|
       duration = row['Duration']
       total_hours += @exporter.parse_duration_to_hours(duration)
     end

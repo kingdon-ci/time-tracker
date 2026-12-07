@@ -1,0 +1,58 @@
+name: Dashboard CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'web/**'
+      - 'legacy/spin-app/**'
+      - '.github/workflows/dashboard-ci.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'web/**'
+      - 'legacy/spin-app/**'
+      - '.github/workflows/dashboard-ci.yml'
+
+jobs:
+  web-test:
+    name: Web Dashboard Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      # The tests and the build never launch a browser.
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  spin-test:
+    name: Spin API Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run Tests
+        run: python3 -I -m unittest discover -s legacy/spin-app/time-tracker-service/api

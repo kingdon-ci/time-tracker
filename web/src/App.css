@@ -285,3 +285,12 @@ th {
   font-style: normal;
   white-space: nowrap;
 }
+
+/* Rolling comp: history_summary.json is missing months inside the window */
+.history-warning {
+  margin-top: 6px;
+  color: #ffb300;
+  font-size: 0.75em;
+  font-weight: bold;
+  text-align: center;
+}

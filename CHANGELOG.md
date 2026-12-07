@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.7.0 - Scheduled Time & Plain `make` (Unreleased)
+## v0.7.0 - Scheduled Time & Plain `make` (2026-12-06)
 
 ### New Features
 
@@ -16,11 +16,21 @@
 - `make this` always re-exports: an existing `this_month.csv` no longer turns it into a no-op, so `make clean` is no longer needed first.
 - New `make help`, plus `test-spin`, `test-web` and `test-all` targets.
 
+**Stale history is called out, not papered over (#19):**
+- The rolling comp balance now sums the five *calendar* months before the view month. When `history_summary.json` is missing recent months, older months no longer slide into the window to make up the count. The Android Rolling Comp card and the web gauge show `History missing: Oct 2026, Nov 2026` instead.
+- New `missing_months` in the WASM brain's `compute_moving_average` output. With complete history it is empty and every balance is unchanged.
+- New `make release-check`, the gate before a tag: it fails when the Android history asset does not run through the last closed month or has uncommitted changes, or when the version strings and the CHANGELOG disagree.
+- `make summary-json` reads history as UTF-8 under any locale. It used to abort on the first accented note when no `LANG` was set (cron, launchd, CI).
+
+**Historical Data Synchronization:**
+- Synchronized the Android `history_summary.json` asset with finalized October 2026 (`+2.34h`) and November 2026 (`+9.57h`). The asset had stopped at September; the five-month lookback (Jul–Nov) now reads `+6.35h`.
+
 ### Dependencies & Tooling
 - The Spin Python component builds from a uv-managed venv (`make spin-deps`) with `componentize-py` 0.25.1 and `spin-sdk` 4.0.0 pinned, replacing the Homebrew `componentize-py`.
 - Web tests run on Node's built-in test runner (`npm test`), with no new dependencies.
 - The Spin API's progress math moved to `month_progress.py` so it can be unit tested without `spin_sdk`.
 - Ruby dashboard JSON entries now carry their America/New_York `date`.
+- CI now also runs the web tests and build, the Spin API tests, and `cargo clippy -D warnings` (#19).
 
 **Dependency update pass (#17):**
 - Rust brain: `brain/Cargo.lock` is now committed for reproducible `brain.wasm` builds. serde 1.0.229, serde_json 1.0.156, chrono 0.4.45. `make lint` (clippy `-D warnings`) passes again on Rust 1.95: no references to `static mut` buffers, plus range-contains, `saturating_sub` and slice-iteration cleanups. No behavior change.
@@ -31,8 +41,8 @@
 - New `make coverage`: simplecov 0.22 for the Ruby CLI (`COVERAGE=1`) and cargo-llvm-cov for the brain, with reports in `coverage/`.
 
 ### Tests
-- Ruby: 14 → 29 runs (scheduled hours, `make` behavior including `make coverage`, `@` range characterization).
-- Rust brain: 16 → 21. New suites: Spin API (5), web (7), Android JVM (+3).
+- Ruby: 14 → 44 runs (scheduled hours, `make` behavior including `make coverage`, `@` range characterization, summary encoding, release check).
+- Rust brain: 16 → 27. New suites: Spin API (5), web (16). Android JVM: 2 → 9.
 
 ## v0.6.2 - Gauge Layout Precision & August 2026 Ledger Sync (2026-09-01)
 

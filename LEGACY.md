@@ -60,7 +60,9 @@ At the end of each month (or beginning of the next month, e.g., on September 1):
    - Fetch finalized time entries from Early API and write `history/YYYY_MM_history.csv`.
    - Calculate monthly target hours, surplus/deficit ($\Delta$), and 4-month moving averages.
    - Write updated `history_summary.json` to both `web/public/` and `android/app/src/main/assets/`.
-4. Commit the new CSV in `history/` and updated `history_summary.json` files to Git.
+4. Commit the updated `android/app/src/main/assets/history_summary.json`. It is the only tracked output: the CSVs in `history/` and the copy in `web/public/` are gitignored. The Android app reads history only from this bundled asset, so a month that is not committed here is missing from the next APK.
+5. An archived month is never refreshed. To pick up a correction made in Early after month close, delete that month's `history/YYYY_MM_history.csv` and run `make summary-json` again.
+6. Before tagging a release, run `make release-check`. It fails when the asset is behind or uncommitted, or when the version strings and the CHANGELOG disagree.
 
 ### Legacy CLI Usage
 

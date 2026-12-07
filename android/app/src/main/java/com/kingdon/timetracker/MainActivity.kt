@@ -47,6 +47,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import androidx.compose.ui.draw.alpha
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -158,8 +159,20 @@ data class HistorySummaryData(
     val compTimeBalance: Double,
     val lookbackCount: Int,
     val historicalDiff: Double,
-    val months: List<HistoryMonthData>
-)
+    val months: List<HistoryMonthData>,
+    // "YYYY-MM" months the rolling comp should cover but the bundled history lacks.
+    val missingMonths: List<String> = emptyList()
+) {
+    /** Warning for the Rolling Comp card, or null when the bundled history is complete. */
+    fun missingMonthsLabel(): String? {
+        if (missingMonths.isEmpty()) return null
+        val monthYear = DateTimeFormatter.ofPattern("MMM yyyy", Locale.US)
+        val names = missingMonths.map { key ->
+            runCatching { YearMonth.parse(key).format(monthYear) }.getOrDefault(key)
+        }
+        return "History missing: " + names.joinToString(", ")
+    }
+}
 
 // Extension Parsers
 fun JSONObject.toTargetProgress() = TargetProgressData(
@@ -200,6 +213,19 @@ fun JSONObject.toHistoryMonth() = HistoryMonthData(
     weekdays = optInt("weekdays", 0),
     movingAvg4m = if (isNull("moving_avg_4m")) null else optDouble("moving_avg_4m", 0.0)
 )
+
+/** The brain's compute_moving_average response. */
+fun JSONObject.toHistorySummary(): HistorySummaryData {
+    val monthsArr = optJSONArray("months") ?: JSONArray()
+    val missingArr = optJSONArray("missing_months") ?: JSONArray()
+    return HistorySummaryData(
+        compTimeBalance = optDouble("comp_time_balance", 0.0),
+        lookbackCount = optInt("lookback_count", 1),
+        historicalDiff = optDouble("historical_diff", 0.0),
+        months = (0 until monthsArr.length()).map { monthsArr.getJSONObject(it).toHistoryMonth() },
+        missingMonths = (0 until missingArr.length()).map { missingArr.getString(it) }
+    )
+}
 
 class TimeTrackerViewModel : ViewModel() {
     private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
@@ -369,30 +395,15 @@ class TimeTrackerViewModel : ViewModel() {
                         throw Exception(historyResponse.getString("error"))
                     }
 
-                    val compTimeBalance = historyResponse.getDouble("comp_time_balance")
-                    val lookbackCount = historyResponse.getInt("lookback_count")
-                    val historicalDiff = historyResponse.getDouble("historical_diff")
-
-                    val updatedMonths = mutableListOf<HistoryMonthData>()
-                    val resMonthsArr = historyResponse.getJSONArray("months")
-                    for (i in 0 until resMonthsArr.length()) {
-                        updatedMonths.add(resMonthsArr.getJSONObject(i).toHistoryMonth())
-                    }
-
-                    val historySummary = HistorySummaryData(
-                        compTimeBalance = compTimeBalance,
-                        lookbackCount = lookbackCount,
-                        historicalDiff = historicalDiff,
-                        months = updatedMonths
-                    )
+                    val historySummary = historyResponse.toHistorySummary()
 
                     _uiState.value = UiState.Dashboard(
                         progress = progress,
                         entries = cleanEntries,
                         sixMixture = sixEntries,
                         history = historySummary,
-                        compTimeBalance = compTimeBalance,
-                        lookbackCount = lookbackCount,
+                        compTimeBalance = historySummary.compTimeBalance,
+                        lookbackCount = historySummary.lookbackCount,
                         isCurrentMonth = isCurrentMonth
                     )
                 }
@@ -752,6 +763,10 @@ fun DashboardScreen(state: UiState.Dashboard, viewModel: TimeTrackerViewModel) {
                         Column {
                             Text("Rolling Comp Balance", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Text("Calculated over last ${state.lookbackCount} months", color = Color.Gray, fontSize = 11.sp)
+                            // The bundled history is stale: say which months the balance leaves out.
+                            state.history.missingMonthsLabel()?.let { warning ->
+                                Text(warning, color = Color(0xFFFFB300), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
                             Spacer(modifier = Modifier.height(4.dp))
                             val trendColor = if (state.history.historicalDiff >= 0) Color(0xFF4CAF50) else Color(0xFFE91E63)
                             Text(

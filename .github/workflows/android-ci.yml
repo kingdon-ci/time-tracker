@@ -28,9 +28,13 @@ jobs:
         with:
           toolchain: stable
           targets: wasm32-wasip1
+          components: clippy
 
       - name: Run Brain Tests
         run: cd brain && cargo test
+
+      - name: Lint Brain
+        run: cd brain && cargo clippy --target wasm32-wasip1 -- -D warnings
 
   android-test:
     name: Android Unit Tests

@@ -229,7 +229,27 @@
       "percentage": 99.2,
       "weekdays": 22,
       "moving_avg_4m": -0.8775
+    },
+    {
+      "year": 2026,
+      "month": 10,
+      "total_hours": 178.34,
+      "expected_hours": 176.0,
+      "hours_diff": 2.34,
+      "percentage": 101.3,
+      "weekdays": 22,
+      "moving_avg_4m": -0.8049999999999999
+    },
+    {
+      "year": 2026,
+      "month": 11,
+      "total_hours": 177.57,
+      "expected_hours": 168.0,
+      "hours_diff": 9.57,
+      "percentage": 105.7,
+      "weekdays": 21,
+      "moving_avg_4m": 2.04
     }
   ],
-  "generated_at": "2026-10-07T22:17:55-04:00"
+  "generated_at": "2026-12-06T19:09:58-05:00"
 }
