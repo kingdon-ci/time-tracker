@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.7.0 - Scheduled Time & Plain `make` (Unreleased)
+## v0.7.0 - Scheduled Time & Plain `make` (2026-12-06)
 
 ### New Features
 
