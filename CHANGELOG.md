@@ -22,6 +22,9 @@
 - New `make release-check`, the gate before a tag: it fails when the Android history asset does not run through the last closed month or has uncommitted changes, or when the version strings and the CHANGELOG disagree.
 - `make summary-json` reads history as UTF-8 under any locale. It used to abort on the first accented note when no `LANG` was set (cron, launchd, CI).
 
+**Historical Data Synchronization:**
+- Synchronized the Android `history_summary.json` asset with finalized October 2026 (`+2.34h`) and November 2026 (`+9.57h`). The asset had stopped at September; the five-month lookback (Jul–Nov) now reads `+6.35h`.
+
 ### Dependencies & Tooling
 - The Spin Python component builds from a uv-managed venv (`make spin-deps`) with `componentize-py` 0.25.1 and `spin-sdk` 4.0.0 pinned, replacing the Homebrew `componentize-py`.
 - Web tests run on Node's built-in test runner (`npm test`), with no new dependencies.
