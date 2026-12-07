@@ -1,0 +1,1509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time Tracker in C4</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f4f6;
+    --surface: #ffffff;
+    --ink: #18212d;
+    --muted: #566173;
+    --hair: #d8dce3;
+    --edge: #5d697b;
+    --hot: #c2410c;
+    --boundary: #7b8798;
+    --tint: rgba(24, 33, 45, .028);
+
+    --person: #0b3f75;
+    --system: #1262b3;
+    --container: #2b76c4;
+    --component: #a9cff5;
+    --component-ink: #0b2a47;
+    --external: #68707e;
+    --on-fill: #ffffff;
+
+    --fuel: #b45309;
+    --air: #0e7490;
+    --ahead: #15803d;
+    --behind: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1217;
+      --surface: #161b23;
+      --ink: #e7ebf1;
+      --muted: #9ba6b6;
+      --hair: #2a323e;
+      --edge: #8c98aa;
+      --hot: #ff9800;
+      --boundary: #6c7889;
+      --tint: rgba(255, 255, 255, .03);
+
+      --person: #0f4c8c;
+      --system: #1668bd;
+      --container: #2f7bca;
+      --component: #8fbfee;
+      --external: #596170;
+
+      --fuel: #ff9800;
+      --air: #22c3d6;
+      --ahead: #4ade80;
+      --behind: #f87171;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
+  button { font: inherit; color: inherit; }
+
+  .page { max-width: 1480px; margin: 0 auto; padding: 28px 24px 56px; }
+
+  header .eyebrow {
+    font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  }
+  header h1 { margin: 4px 0 8px; font-size: 30px; line-height: 1.15; letter-spacing: -.01em; text-wrap: balance; }
+  header .lede { margin: 0; max-width: 78ch; color: var(--muted); text-wrap: pretty; }
+  header .lede strong { color: var(--ink); font-weight: 600; }
+
+  /* ---------- view tabs ---------- */
+  nav.tabs {
+    display: flex; gap: 6px; margin: 22px 0 0; padding-bottom: 2px;
+    overflow-x: auto; scrollbar-width: thin;
+  }
+  .tab {
+    flex: none; display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 12px 7px 8px; border-radius: 9px;
+    border: 1px solid var(--hair); background: var(--surface); cursor: pointer;
+    white-space: nowrap;
+  }
+  .tab:hover { border-color: var(--boundary); }
+  .tab .lvl {
+    font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
+    padding: 2px 6px; border-radius: 5px; background: var(--tint); color: var(--muted);
+    border: 1px solid var(--hair);
+  }
+  .tab[aria-selected="true"] { background: var(--system); border-color: var(--system); color: #fff; }
+  .tab[aria-selected="true"] .lvl { background: rgba(255,255,255,.18); border-color: transparent; color: #fff; }
+  .tab:focus-visible, .ctl:focus-visible, .link:focus-visible, .zoom:focus-visible, .insp-close:focus-visible, .insp-zoom:focus-visible {
+    outline: 2px solid var(--hot); outline-offset: 2px;
+  }
+
+  /* ---------- diagram card ---------- */
+  .card-wrap {
+    margin-top: 12px; background: var(--surface); border: 1px solid var(--hair);
+    border-radius: 14px; overflow: hidden;
+  }
+  .viewhead {
+    display: flex; align-items: flex-start; gap: 16px; padding: 16px 18px 14px;
+    border-bottom: 1px solid var(--hair);
+  }
+  .viewhead .txt { flex: 1; min-width: 0; }
+  .viewhead h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+  .viewhead p { margin: 4px 0 0; color: var(--muted); max-width: 92ch; font-size: 14px; text-wrap: pretty; }
+  .ctls { display: flex; align-items: center; gap: 6px; flex: none; }
+  .ctl {
+    padding: 5px 10px; border-radius: 7px; border: 1px solid var(--hair); background: transparent;
+    cursor: pointer; font-size: 13px;
+  }
+  .ctl:hover { border-color: var(--boundary); }
+  .ctl[aria-pressed="true"] { background: var(--tint); border-color: var(--boundary); }
+  .zoomval { font-size: 12px; color: var(--muted); min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .scroller { overflow: auto; padding: 18px; min-height: 320px; }
+  .sizer { position: relative; margin: 0 auto; }
+  .stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .status { padding: 60px 20px; text-align: center; color: var(--muted); }
+  .status.err { color: var(--hot); }
+
+  #measure { position: absolute; left: -99999px; top: 0; visibility: hidden; pointer-events: none; }
+
+  /* ---------- boundaries ---------- */
+  .boundary {
+    position: absolute; border: 1.5px dashed var(--boundary); border-radius: 12px;
+    pointer-events: none;   /* no fill: edge labels mask their line with the card colour */
+  }
+  .boundary .b-label { position: absolute; left: 14px; top: 9px; line-height: 1.25; text-align: left; }
+  .boundary .b-name { display: block; font-weight: 650; font-size: 13.5px; }
+  .boundary .b-type { display: block; font-size: 10.5px; color: var(--muted); }
+  .boundary.soft { border-style: dotted; border-width: 1.5px; }
+  .boundary.soft .b-name { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---------- nodes ---------- */
+  .node {
+    position: absolute; width: 212px; text-align: center; cursor: pointer;
+    transition: opacity .15s ease; outline: none; -webkit-tap-highlight-color: transparent;
+  }
+  .node.person { width: 196px; }
+  .node .card {
+    position: relative; border-radius: 10px; padding: 11px 13px 12px;
+    background: var(--fill); color: var(--on-fill);
+    border: 1px solid rgba(0, 0, 0, .22);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .14);
+  }
+  .node.person    { --fill: var(--person); }
+  .node.system    { --fill: var(--system); }
+  .node.ext       { --fill: var(--external); }
+  .node.container { --fill: var(--container); }
+  .node.store     { --fill: var(--container); }
+  .node.component { --fill: var(--component); }
+  .node.component .card { color: var(--component-ink); border-color: rgba(11, 42, 71, .28); }
+
+  .node.person .head {
+    width: 40px; height: 40px; border-radius: 50%; background: var(--fill);
+    border: 1px solid rgba(0, 0, 0, .22); margin: 0 auto -13px; position: relative; z-index: 1;
+  }
+  .node.person .card { border-radius: 24px; padding-top: 17px; }
+
+  .node.store .card { border-radius: 50% / 15px; padding: 27px 15px 17px; }
+  .node.store .card::before {
+    content: ""; position: absolute; left: -1px; right: -1px; top: -1px; height: 30px;
+    border-radius: 50%; border: 1.5px solid transparent; border-bottom-color: rgba(255, 255, 255, .5);
+  }
+
+  .n-name { display: block; font-weight: 650; font-size: 14px; line-height: 1.25; text-wrap: balance; }
+  .n-type { display: block; font-size: 10.5px; line-height: 1.3; margin-top: 3px; opacity: .88; text-wrap: balance; }
+  .n-desc { display: block; font-size: 11.5px; line-height: 1.4; margin-top: 7px; text-wrap: pretty; }
+  .node.zoomable .n-name { padding: 0 18px; }
+
+  .zoom {
+    position: absolute; top: 6px; right: 6px; width: 23px; height: 23px; padding: 0;
+    display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .16); color: inherit;
+  }
+  .zoom:hover { background: rgba(255, 255, 255, .34); }
+
+  .node:hover .card, .node:focus-visible .card { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--boundary); }
+  .node.sel .card { box-shadow: 0 0 0 2px var(--surface), 0 0 0 5px var(--hot); }
+
+  /* ---------- edges ---------- */
+  svg.edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .edge { transition: opacity .15s ease; }
+  .edge .line { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+  .edge .tip { fill: var(--edge); stroke: none; }
+  .edge.hot .line { stroke: var(--hot); stroke-width: 2.25; }
+  .edge.hot .tip { fill: var(--hot); }
+
+  .elabel {
+    position: absolute; width: max-content; max-width: 152px; padding: 2px 5px; border-radius: 5px;
+    background: var(--surface); font-size: 11px; line-height: 1.3; text-align: center;
+    pointer-events: none; transition: opacity .15s ease; text-wrap: balance;
+  }
+  .elabel .tech { display: block; font-size: 10px; color: var(--muted); }
+  .elabel .step {
+    display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin-right: 4px; padding: 0 4px;
+    border-radius: 9px; background: var(--ink); color: var(--surface); font-size: 10.5px; font-weight: 700;
+    vertical-align: 1px;
+  }
+  .elabel.hot { color: var(--hot); font-weight: 600; }
+  .elabel.hot .step { background: var(--hot); color: #fff; }
+
+  .has-sel .node:not(.sel):not(.rel) { opacity: .32; }
+  .has-sel .edge:not(.hot) { opacity: .16; }
+  .has-sel .elabel:not(.hot) { opacity: .2; }
+
+  /* ---------- key ---------- */
+  .key {
+    display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center;
+    padding: 12px 18px; border-top: 1px solid var(--hair); font-size: 12.5px; color: var(--muted);
+  }
+  .key b { color: var(--ink); font-weight: 650; margin-right: 2px; }
+  .key .item { display: inline-flex; align-items: center; gap: 7px; }
+  .sw { display: inline-block; width: 30px; height: 18px; border-radius: 4px; border: 1px solid rgba(0,0,0,.22); flex: none; }
+  .sw.person { background: var(--person); border-radius: 9px; position: relative; margin-top: 5px; }
+  .sw.person::before {
+    content: ""; position: absolute; left: 50%; top: -8px; width: 11px; height: 11px; margin-left: -6px;
+    border-radius: 50%; background: var(--person); border: 1px solid rgba(0,0,0,.22);
+  }
+  .sw.system { background: var(--system); }
+  .sw.ext { background: var(--external); }
+  .sw.container { background: var(--container); }
+  .sw.store { background: var(--container); border-radius: 50% / 5px; }
+  .sw.component { background: var(--component); border-color: rgba(11,42,71,.28); }
+  .sw.boundary { background: transparent; border: 1.5px dashed var(--boundary); }
+  .sw.arrow { border: 0; border-radius: 0; height: 10px; background:
+    linear-gradient(var(--edge), var(--edge)) left center / calc(100% - 7px) 1.5px no-repeat; position: relative; }
+  .sw.arrow::after {
+    content: ""; position: absolute; right: 0; top: 50%; margin-top: -4.5px;
+    border: 4.5px solid transparent; border-left: 8px solid var(--edge); border-right: 0;
+  }
+  .key .hint { margin-left: auto; }
+  .key svg { vertical-align: -2px; }
+
+  /* ---------- inspector ---------- */
+  .insp {
+    position: fixed; right: 18px; bottom: 18px; width: 360px; max-width: calc(100vw - 24px);
+    max-height: min(70vh, 640px); overflow: auto; z-index: 20;
+    background: var(--surface); border: 1px solid var(--hair); border-radius: 14px;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .22); padding: 16px 18px 18px;
+  }
+  .insp[hidden] { display: none; }
+  .insp-close {
+    position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 7px;
+    border: 1px solid transparent; background: transparent; cursor: pointer; font-size: 18px; line-height: 1; color: var(--muted);
+  }
+  .insp-close:hover { border-color: var(--hair); color: var(--ink); }
+  .insp .kind { font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding-right: 30px; }
+  .insp h3 { margin: 3px 0 8px; font-size: 19px; line-height: 1.25; }
+  .insp p { margin: 0 0 8px; font-size: 13.5px; text-wrap: pretty; }
+  .insp h4 { margin: 14px 0 5px; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .insp ul { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+  .insp li { padding: 3px 0; overflow-wrap: anywhere; }
+  .insp .rels li { display: grid; grid-template-columns: 18px 1fr; }
+  .insp .rels .dir { color: var(--muted); }
+  .insp .tech { color: var(--muted); font-size: 12px; }
+  .link { background: none; border: 0; padding: 0; font-weight: 650; cursor: pointer; text-decoration: underline; text-decoration-color: var(--hair); text-underline-offset: 3px; }
+  .link:hover { text-decoration-color: var(--ink); }
+  .insp-zoom {
+    margin-top: 14px; width: 100%; padding: 8px 12px; border-radius: 9px; cursor: pointer;
+    border: 1px solid var(--system); background: var(--system); color: #fff; font-weight: 600; font-size: 13.5px;
+  }
+  .insp-zoom:hover { filter: brightness(1.08); }
+
+  [hidden] { display: none !important; }
+
+  /* ---------- the explainer ---------- */
+  .story { padding: 4px 22px 34px; }
+  .story section { max-width: 760px; margin: 0 auto; padding-top: 32px; }
+  .story .kicker { margin: 0 0 4px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .story h3 { margin: 0 0 12px; font-size: 22px; line-height: 1.25; letter-spacing: -.005em; text-wrap: balance; }
+  .story p { margin: 0 0 13px; font-size: 15.5px; line-height: 1.65; text-wrap: pretty; }
+  .story p.punch { font-size: 17px; font-weight: 600; }
+  .story p.aside { margin-top: 16px; padding: 12px 14px; border-left: 3px solid var(--boundary); border-radius: 0 8px 8px 0; background: var(--tint); font-size: 14.5px; }
+  .story p.cap { font-size: 12.5px; color: var(--muted); }
+  .story code { padding: 1px 5px; border-radius: 5px; background: var(--tint); border: 1px solid var(--hair); }
+  .story .fuel { color: var(--fuel); }
+  .story .air { color: var(--air); }
+  .story .fine { color: var(--muted); font-size: 13.5px; }
+  .story .credit { max-width: 760px; margin: 34px auto 0; padding-top: 14px; border-top: 1px solid var(--hair); font-size: 12.5px; color: var(--muted); }
+  .cta { padding: 8px 14px; border-radius: 9px; border: 1px solid var(--system); background: var(--system); color: #fff; font-weight: 600; cursor: pointer; }
+  .cta:hover { filter: brightness(1.08); }
+  .cta:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+
+  .fig { margin: 18px 0 16px; border: 1px solid var(--hair); border-radius: 12px; background: var(--bg); overflow: hidden; }
+  .fig .draw { padding: 10px 8px 4px; }
+  .fig .draw > svg { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; }
+  .fig figcaption { padding: 9px 14px 10px; border-top: 1px solid var(--hair); font-size: 12.5px; color: var(--muted); text-wrap: pretty; }
+  .fig svg text { font-family: inherit; }
+  .fig .t { font-size: 14.5px; font-weight: 650; fill: var(--ink); }
+  .fig .ts { font-size: 13px; fill: var(--muted); }
+  .fig .t-fuel { fill: var(--fuel); }
+  .fig .t-air { fill: var(--air); }
+  .fig .wall { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .fig .lead { fill: none; stroke: var(--boundary); stroke-width: 1; }
+  .fig .s-air { fill: none; stroke: var(--air); stroke-width: 2.5; stroke-linecap: round; }
+  .fig .s-ink { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; }
+  .fig .f-air { fill: var(--air); }
+  .fig .f-fuel { fill: var(--fuel); }
+  .fig .f-ink { fill: var(--ink); }
+  .fig .fuelfill { fill: var(--fuel); opacity: .24; }
+  .fig .tube { fill: none; stroke: var(--ink); stroke-width: 11; }
+  .fig .tubefuel { fill: none; stroke: var(--fuel); stroke-width: 5; }
+  .fig .float { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
+
+  .cat { display: grid; grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr); align-items: center; gap: 10px; padding: 16px 14px; }
+  .cat-h { display: block; margin-bottom: 6px; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .cat dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; font-size: 12.5px; }
+  .cat dt { color: var(--muted); }
+  .cat dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  .can { display: block; width: 150px; height: auto; }
+  .can .body { fill: var(--surface); stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; }
+  .can .ch { fill: none; stroke: var(--boundary); stroke-width: 1.2; }
+  .can-label { display: block; margin-top: 4px; text-align: center; font-size: 11.5px; color: var(--muted); }
+
+  .dials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+  .dial { display: flex; flex-direction: column; padding: 14px; border: 1px solid var(--hair); border-radius: 12px; background: var(--bg); }
+  .dial .nick { font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .dial h4 { margin: 2px 0 6px; font-size: 16px; line-height: 1.25; }
+  .dial p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.5; }
+  .dial .formula { margin-top: auto; padding: 6px 8px; border-radius: 7px; background: var(--surface); border: 1px solid var(--hair); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .dial .foot { margin-top: 8px; font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+
+  .bench { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 22px; margin: 16px 0 6px; padding: 16px; border: 1px solid var(--hair); border-radius: 12px; background: var(--bg); }
+  .ctl-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; color: var(--muted); }
+  .ctl-row output { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .bench input[type=range] { display: block; width: 100%; margin: 4px 0 12px; accent-color: var(--system); }
+  .chk { display: flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
+  .chk input { width: 16px; height: 16px; accent-color: var(--system); }
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 14px; }
+  .cal .hd { font-size: 10.5px; color: var(--muted); text-align: center; }
+  .day { min-height: 38px; padding: 3px 0; border: 1px solid var(--hair); border-radius: 6px; text-align: center; font-size: 12px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .day .h { display: block; min-height: 12px; font-size: 9.5px; color: var(--muted); }
+  .day.we { border-style: dashed; color: var(--muted); }
+  .day.on { background: var(--component); border-color: transparent; color: var(--component-ink); }
+  .day.on .h { color: inherit; }
+  .day.soon { border: 1.5px dashed var(--ahead); }
+  .day.soon .h { color: var(--ahead); font-weight: 650; }
+  .day.now { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--hot); }
+  .bench .cal-key { margin: 9px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+  .gauge { display: block; width: 100%; max-width: 250px; margin: 0 auto; }
+  .g-behind { fill: none; stroke: var(--behind); stroke-width: 12; opacity: .38; }
+  .g-ahead { fill: none; stroke: var(--ahead); stroke-width: 12; opacity: .38; }
+  .g-tick { stroke: var(--ink); stroke-width: 2; }
+  .g-lab { font-size: 11px; fill: var(--muted); font-family: inherit; }
+  .g-needle { stroke: var(--ink); stroke-width: 3.5; stroke-linecap: round; }
+  .g-hub { fill: var(--ink); }
+  #b-needle { transform-origin: 120px 120px; transition: transform .25s ease; }
+  .readout { margin: 8px 0 0; font-size: 13.5px; }
+  .readout > div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--hair); }
+  .readout dt { color: var(--muted); }
+  .readout dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  .readout .total dd { font-size: 16px; }
+  .pos { color: var(--ahead); }
+  .neg { color: var(--behind); }
+  .bench .verdict { margin: 10px 0 0; font-size: 14.5px; font-weight: 650; }
+  .bench .sched { margin: 8px 0 0; padding: 8px 10px; border: 1.5px dashed var(--ahead); border-radius: 8px; font-size: 12.5px; line-height: 1.45; }
+
+  .strip { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; margin: 16px 0 8px; }
+  .mo { flex: 1 1 76px; padding: 8px 6px; border: 1px solid var(--hair); border-radius: 9px; background: var(--bg); text-align: center; }
+  .mo span { display: block; font-size: 11.5px; color: var(--muted); }
+  .mo b { font-size: 15px; font-variant-numeric: tabular-nums; }
+  .mo.live { border: 1.5px solid var(--hot); }
+  .mo.total { border: 1.5px solid var(--ink); background: var(--surface); }
+  .strip .op { align-self: center; font-size: 18px; color: var(--muted); }
+
+  .gotchas { margin: 0; }
+  .gotchas dt { margin-top: 18px; font-size: 16px; font-weight: 650; }
+  .gotchas dd { margin: 4px 0 0; font-size: 15px; line-height: 1.62; text-wrap: pretty; }
+
+  .timeline { list-style: none; margin: 14px 0 16px 5px; padding: 0; border-left: 2px solid var(--hair); }
+  .timeline li { position: relative; padding: 0 0 12px 18px; font-size: 14.5px; line-height: 1.55; }
+  .timeline li::before { content: ""; position: absolute; left: -6px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--system); }
+  .timeline b { display: block; font-size: 12px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+
+  @media (max-width: 720px) {
+    .story { padding: 0 14px 26px; }
+    .story h3 { font-size: 20px; }
+    .cat { grid-template-columns: 1fr; gap: 14px; }
+    .can { width: 130px; margin: 0 auto; }
+    .dials { grid-template-columns: 1fr; }
+    .bench { grid-template-columns: 1fr; }
+  }
+
+  footer { margin-top: 16px; font-size: 12.5px; color: var(--muted); }
+
+  @media (max-width: 720px) {
+    .page { padding: 18px 12px 40px; }
+    header h1 { font-size: 24px; }
+    .viewhead { flex-direction: column; gap: 10px; }
+    .insp { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 55vh; }
+    .key .hint { margin-left: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="eyebrow">C4 model · time-tracker v0.7.0 · commit 05355ce · 6 Dec 2026</div>
+    <h1>Time Tracker in C4</h1>
+    <p class="lede"><strong>Time Carburetor</strong> compares the hours logged in EARLY with an 8-hour weekday target. The repo holds two flows: an Android app that hands every calculation to a Rust WebAssembly brain, and a legacy Ruby, Spin and React pipeline that also keeps the month-by-month archive. They meet in one file, <code>history_summary.json</code>, which the Ruby side writes and the Android app ships with.</p>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="C4 views"></nav>
+
+  <section class="card-wrap" aria-live="polite">
+    <div class="viewhead">
+      <div class="txt">
+        <h2 id="vtitle"></h2>
+        <p id="vblurb"></p>
+      </div>
+      <div class="ctls">
+        <span class="zoomval" id="zoomval"></span>
+        <button class="ctl" id="fitbtn" type="button" aria-pressed="true" title="Scale the diagram to the width of the page">Fit width</button>
+      </div>
+    </div>
+    <article class="story" id="story" hidden>
+
+      <section>
+        <p class="kicker">The problem</p>
+        <h3>You already own a stopwatch. It can't tell you if you're late.</h3>
+        <p>EARLY is a time tracker, and it is very good at its one job: remembering what you did. Press start, press stop, type a note. Ask it at the end of the month and it will tell you, to the second, how long you worked.</p>
+        <p>What it won't tell you is whether that was <em>enough</em>. And “enough” is a slippery number, because it moves. On the 8th of July 2026 it is 48 hours. On the 9th it is 56. It climbs by eight every weekday and sits still all weekend, and a stopwatch has no idea what a weekend is.</p>
+        <p>So that's the job. Take the pile of entries the tracker hands over, lay it against the calendar, and answer one question: <strong>am I ahead or behind, and by how much?</strong></p>
+        <p class="punch">That's it. That's the whole product. Everything else on this page is what happens when you try to answer that question honestly.</p>
+      </section>
+
+      <section>
+        <p class="kicker">The name</p>
+        <h3>What a carburetor does, and why a timesheet has one</h3>
+        <p>A carburetor has one job too: mix air and fuel in the right proportion before they reach the engine. The clever part is that it does this with no computer and no sensors. It is a tube with a narrow bit. Air is pulled down through the tube; where the tube narrows, the air has to speed up; faster air means lower pressure; and that low pressure is what draws fuel up out of a little bowl, through a brass jet with a very carefully sized hole in it. Pull more air, get more fuel. The air does the measuring.</p>
+        <figure class="fig">
+          <div class="draw">
+            <svg viewBox="0 0 372 352" role="img" aria-label="Cross-section of a carburetor. Air enters the top of a barrel and speeds up through a narrow throat, where a jet adds fuel from a bowl at the side. The mixture leaves at the bottom, past the throttle plate. Air is labelled nonbillable hours and fuel is labelled billable hours.">
+              <path class="s-air" d="M183 10V42M205 6V46M227 10V42"/>
+              <path class="f-air" d="M177 40l6 12 6-12zM199 44l6 12 6-12zM221 40l6 12 6-12z"/>
+              <path class="fuelfill" d="M16 140h100v56a6 6 0 0 1-6 6H22a6 6 0 0 1-6-6z"/>
+              <rect class="wall" x="14" y="112" width="104" height="92" rx="8"/>
+              <rect class="float" x="70" y="131" width="36" height="16" rx="4"/>
+              <path class="tube" d="M119 154H191"/>
+              <path class="tubefuel" d="M114 154H195"/>
+              <path class="wall" d="M155 56V96C155 126 183 124 183 150C183 176 155 174 155 204V312"/>
+              <path class="wall" d="M255 56V96C255 126 227 124 227 150C227 176 255 174 255 204V312"/>
+              <g class="f-fuel"><circle cx="203" cy="162" r="3"/><circle cx="213" cy="180" r="3"/><circle cx="199" cy="200" r="3"/><circle cx="221" cy="216" r="3"/><circle cx="207" cy="234" r="3"/><circle cx="181" cy="226" r="3"/></g>
+              <g class="f-air"><circle cx="225" cy="174" r="2.5"/><circle cx="173" cy="206" r="2.5"/><circle cx="247" cy="202" r="2.5"/><circle cx="193" cy="218" r="2.5"/><circle cx="235" cy="232" r="2.5"/><circle cx="167" cy="240" r="2.5"/><circle cx="215" cy="198" r="2.5"/><circle cx="243" cy="238" r="2.5"/></g>
+              <path class="wall" d="M165 290L245 266"/>
+              <circle class="f-ink" cx="205" cy="278" r="5"/>
+              <path class="s-ink" d="M205 300V324"/>
+              <path class="f-ink" d="M198 322l7 14 7-14z"/>
+              <text class="t t-air" x="14" y="24">Air in</text>
+              <text class="ts" x="14" y="41">nonbillable hours</text>
+              <text class="t t-fuel" x="14" y="88">Fuel bowl</text>
+              <text class="ts" x="14" y="104">billable hours</text>
+              <text class="ts" x="128" y="144">jet</text>
+              <path class="lead" d="M233 150H259"/>
+              <text class="t" x="265" y="146">Venturi</text>
+              <text class="ts" x="265" y="162">fast air,</text>
+              <text class="ts" x="265" y="177">low pressure</text>
+              <text class="t" x="265" y="270">Throttle</text>
+              <text class="ts" x="265" y="286">how much</text>
+              <text class="ts" x="265" y="301">you ask for</text>
+              <text class="t" x="265" y="328">Mixture out</text>
+              <text class="ts" x="265" y="344">the bottom dial</text>
+            </svg>
+          </div>
+          <figcaption>A carburetor in cross-section, with the dashboard's labels on it. Nothing in the picture measures anything. The shape of the tube does the arithmetic.</figcaption>
+        </figure>
+        <p>The dashboard borrows that picture literally. Hours you can bill are <b class="fuel">fuel</b>. Hours you can't (the meeting, the admin, the conference) are <b class="air">air</b>. Every entry in the Android app's list carries one of those two words. And the bottom dial, <em>Make Six Mixture</em>, adds up the six days ending today and reports how rich you are running: “83% RICH” means 83% of the hours you logged were billable.</p>
+        <p>Why “Make Six”? Because <code>make six</code> is the command that printed this as a table in a terminal, nine months before there was a dial to put it on. Names in this project tend to stay where they land. Hold that thought.</p>
+        <p class="aside"><strong>The pedantic bit.</strong> In a real engine, richer is not better. There is a correct ratio, about 14.7 parts air to one part fuel by mass, and anything richer just sends unburnt fuel out of the tailpipe. The app has no correct ratio; its own help text says to keep billable hours high. But look at what the web dashboard calls the air: “Non-Billable Investments.” An engine fed nothing but fuel doesn't run better. It doesn't run.</p>
+      </section>
+
+      <section>
+        <p class="kicker">The confession</p>
+        <h3>It was supposed to be a catalytic converter</h3>
+        <p>Here's the thing. By its author's own account, the part they had in mind was the <em>catalytic converter</em>. But “Time Catalytic Converter” has no ring to it, “carburetor” does, and “time carb” sounds enough like “time card” that the wrong name became the right one.</p>
+        <p>The first instinct deserves a defence, though, because it describes the other half of the machine.</p>
+        <p>A catalytic converter sits in the exhaust pipe, <em>after</em> the burn. Dirty gas goes in one end: carbon monoxide, unburnt fuel, oxides of nitrogen. It flows through a ceramic honeycomb carrying a thin wash of platinum, palladium and rhodium, and what comes out the other end is mostly carbon dioxide, water and plain nitrogen. Nothing in there moves. And nothing is used up, which is what the word “catalyst” means: the reaction happens <em>on</em> it, not <em>to</em> it.</p>
+        <figure class="fig">
+          <div class="cat">
+            <div>
+              <span class="cat-h">Exhaust: one entry, as EARLY sends it</span>
+              <dl>
+                <dt>startedAt</dt><dd>2026-07-09T01:30:00.000</dd>
+                <dt>stoppedAt</dt><dd>2026-07-09T03:00:00.000</dd>
+                <dt>tags</dt><dd>[{ label: "nonbillable" }]</dd>
+              </dl>
+            </div>
+            <div>
+              <svg class="can" viewBox="0 0 200 110" aria-hidden="true">
+                <path class="body" d="M0 45H28L52 18H148L172 45H200V65H172L148 92H52L28 65H0Z"/>
+                <path class="ch" d="M58 30H142M58 40H142M58 50H142M58 60H142M58 70H142M58 80H142"/>
+              </svg>
+              <span class="can-label">brain.wasm</span>
+            </div>
+            <div>
+              <span class="cat-h">Tailpipe: the same entry, cleaned</span>
+              <dl>
+                <dt>date</dt><dd>2026-07-08, in New York</dd>
+                <dt>duration</dt><dd>01:30:00, or 1.5 h</dd>
+                <dt>type</dt><dd>Air</dd>
+              </dl>
+            </div>
+          </div>
+          <figcaption>The timestamps are UTC, so 01:30 on the 9th is 9:30 the evening before in New York. The entry belongs to the 8th.</figcaption>
+        </figure>
+        <p>That is a startlingly good description of <code>brain.wasm</code>. What comes out of EARLY is exhaust: timestamps in UTC, a start and a stop instead of a duration, and the word “nonbillable” buried in a list of tags on a note. The brain is about 1,100 lines of Rust, tests included. It opens no files and makes no network calls. It keeps nothing between one call and the next. Even today's date is handed to it as an input. A string of JSON goes in, a string of JSON comes out, and the brain is exactly as it was.</p>
+        <p>And the best part: in real cars, the catalytic converter is the thing that <em>killed</em> the carburetor. A three-way converter only works if the mixture is held almost exactly at that 14.7 to 1, far more tightly than a tube with a narrow bit can manage. So within about a decade of three-way converters arriving, new cars had largely swapped carburetors for fuel injection with an oxygen sensor in the loop. The two parts barely shared an engine bay. Here they are bolted to the same one, and they get along fine.</p>
+      </section>
+
+      <section>
+        <p class="kicker">The dashboard</p>
+        <h3>Three dials</h3>
+        <p>Open the app and this is what you are looking at. Each dial is one function in the brain.</p>
+        <div class="dials">
+          <div class="dial">
+            <span class="nick">The speedometer</span>
+            <h4>Monthly Billable Balance</h4>
+            <p>Billable hours so far this month, minus eight hours for every weekday up to and including today.</p>
+            <span class="formula">billable − weekdays × 8</span>
+            <span class="foot">Dial runs −40 to +40 h · compute_monthly_target</span>
+          </div>
+          <div class="dial">
+            <span class="nick">The bank</span>
+            <h4>Rolling Comp</h4>
+            <p>The balances of the five calendar months before this one, plus this month's live balance. A long month pays for a short one.</p>
+            <span class="formula">five closed months + this month</span>
+            <span class="foot">Dial runs −80 to +80 h · compute_moving_average</span>
+          </div>
+          <div class="dial">
+            <span class="nick">The mixture</span>
+            <h4>Make Six Mixture</h4>
+            <p>Fuel against air over the six days ending today. The Android app adds a bar for each day underneath.</p>
+            <span class="formula">billable ÷ (billable + nonbillable)</span>
+            <span class="foot">Reads from AIR to FUEL · compute_six_mixture</span>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <p class="kicker">Try it</p>
+        <h3>The speedometer, on the bench</h3>
+        <p>This is July 2026, the month the brain's own unit test uses. Drag the date and watch “enough” climb by eight every weekday. Then book some time off and see what it does to the needle. (Nothing. That is the point, and there is more on it below.)</p>
+        <div class="bench">
+          <div>
+            <label class="ctl-row" for="b-day"><span>Today is</span><output id="b-day-out"></output></label>
+            <input type="range" id="b-day" min="1" max="31" step="1" value="8">
+            <label class="ctl-row" for="b-hrs"><span>Billable hours logged so far</span><output id="b-hrs-out"></output></label>
+            <input type="range" id="b-hrs" min="0" max="190" step="0.5" value="46">
+            <label class="chk"><input type="checkbox" id="b-pto"> Book four days off, 20 to 23 July, 8 h each</label>
+            <div class="cal" id="cal" aria-hidden="true"></div>
+            <p class="cal-key">Filled: a weekday that has arrived, so the target went up 8 h. Dashed green: booked ahead, and not counted yet.</p>
+          </div>
+          <div>
+            <svg class="gauge" viewBox="0 0 240 150" role="img" aria-label="Monthly billable balance dial, from 40 hours behind to 40 hours ahead">
+              <path class="g-behind" d="M30 120A90 90 0 0 1 120 30"/>
+              <path class="g-ahead" d="M120 30A90 90 0 0 1 210 120"/>
+              <line class="g-tick" x1="120" y1="20" x2="120" y2="40"/>
+              <text class="g-lab" x="30" y="140" text-anchor="middle">−40</text>
+              <text class="g-lab" x="120" y="14" text-anchor="middle">0</text>
+              <text class="g-lab" x="210" y="140" text-anchor="middle">+40</text>
+              <g id="b-needle"><line class="g-needle" x1="120" y1="120" x2="120" y2="46"/></g>
+              <circle class="g-hub" cx="120" cy="120" r="6"/>
+            </svg>
+            <dl class="readout">
+              <div><dt>Weekdays so far</dt><dd id="r-weekdays"></dd></div>
+              <div><dt>Expected</dt><dd id="r-expected"></dd></div>
+              <div><dt>Billable</dt><dd id="r-billable"></dd></div>
+              <div class="total"><dt>Balance</dt><dd id="r-balance"></dd></div>
+            </dl>
+            <p class="verdict" id="r-verdict" aria-live="polite"></p>
+            <p class="sched" id="r-sched" hidden></p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <p class="kicker">The bank</p>
+        <h3>Five months back, plus right now</h3>
+        <p>Nobody works exactly eight hours every weekday. Some months run long and some run short, and what matters over time is whether they cancel out. So the second dial keeps a running balance: the surplus or shortfall of each of the five calendar months before this one, plus whatever this month's speedometer currently reads.</p>
+        <div class="strip" role="img" aria-label="March plus 0.04, April minus 0.95, May plus 0.84, June plus 2.05, July minus 1.81, and August, the live month, minus 4.00, add up to a bank balance of minus 3.83 hours.">
+          <div class="mo"><span>Mar</span><b class="pos">+0.04</b></div>
+          <div class="mo"><span>Apr</span><b class="neg">−0.95</b></div>
+          <div class="mo"><span>May</span><b class="pos">+0.84</b></div>
+          <div class="mo"><span>Jun</span><b class="pos">+2.05</b></div>
+          <div class="mo"><span>Jul</span><b class="neg">−1.81</b></div>
+          <div class="mo live"><span>Aug, live</span><b class="neg">−4.00</b></div>
+          <span class="op">=</span>
+          <div class="mo total"><span>Bank</span><b class="neg">−3.83</b></div>
+        </div>
+        <p class="cap">The numbers from the brain's own test. The five closed months come to +0.17 h, August is running 4 h behind, so the bank reads −3.83 h.</p>
+        <p>The closed months do not come from EARLY when you open the app. They come from a small file, <code>history_summary.json</code>, that ships inside it. Once a month a Ruby script closes the month that just ended and rewrites that file. That hand-off is the one place where the old half of this repo and the new half touch, and it has its own diagram: <button class="link" type="button" data-go="monthclose">Month close</button>.</p>
+      </section>
+
+      <section>
+        <p class="kicker">But of course</p>
+        <h3>Four ways “count the hours” gets complicated</h3>
+        <dl class="gotchas">
+          <dt>What day is it?</dt>
+          <dd>EARLY stamps every entry in UTC. Start work at 9:30 on a Wednesday night in New York and the entry says 01:30 on Thursday. Count that naively and Wednesday's work lands on Thursday, or in next month. So the brain shifts every entry to Eastern time before deciding which day it belongs to, with its own small rule for daylight saving: second Sunday in March to first Sunday in November. <span class="fine">(The rule flips at midnight UTC rather than at 2 a.m. local time. So an entry started within an hour of midnight, on the Saturday night the clocks change, is filed under the wrong day. Twice a year, on a weekend, for one hour.)</span></dd>
+          <dt>Planned is not worked</dt>
+          <dd>Put four days of December holiday on the calendar in advance and, on 6 December, the old math announced you were 31.4 hours <em>over</em> target. You were not. Since v0.7.0 an entry dated after today is <em>scheduled</em>: it is listed, dimmed, tagged “Coming soon!”, and counted toward nothing until its day arrives. The same month then read 0.6 hours under, with 32 hours scheduled.</dd>
+          <dt>The off-by-one that got grandfathered</dt>
+          <dd>Until April 2026 the math stopped counting one day early, so any month that ended on a weekday expected eight hours too few. The fix was easy. But the bank is built from those old months, and correcting them would have quietly moved a balance that had already been lived with. So months before April 2026 keep the old rule, on purpose, and the project calls it “jubilee math.”</dd>
+          <dt>A missing month stays missing</dt>
+          <dd>If nobody closed October, the bank's five-month window has a hole in it. The tempting fix is to reach one month further back and keep the count at five. The brain refuses: it adds up what it has and returns the gap by name, and the dial shows “History missing: Oct 2026” beside the number. A wrong balance that looks complete is worse than a right one that admits it isn't.</dd>
+        </dl>
+      </section>
+
+      <section>
+        <p class="kicker">Under the hood</p>
+        <h3>One question, asked in four languages</h3>
+        <p>The question never changed, but the machine around it has been built three times.</p>
+        <ol class="timeline">
+          <li><b>July 2025</b>A Ruby script. <code>make this</code> prints the month so far in a terminal. It still does, and plain <code>make</code> still runs it.</li>
+          <li><b>April 2026</b>A web dashboard, with dials, and the name. Today that is React in front and a small Python service behind, both served by Spin.</li>
+          <li><b>July 2026</b>The Rust brain and the Android app. The app is deliberately ignorant: it fetches, it draws, and it hands the date math to the brain.</li>
+        </ol>
+        <p>None of the older builds was scrapped. So “how many weekdays so far?” is now answered in Rust, in Ruby, in Python and in TypeScript, and the four are kept in agreement by tests and by comments that say they mirror the brain. The README calls the Android half “zero split-brain”, and inside the phone that is true. Across the repo, the count is four.</p>
+        <p>Which is exactly why the rest of this page is diagrams.</p>
+        <p><button class="cta" type="button" data-go="context">Open the diagrams</button></p>
+      </section>
+
+      <p class="credit">Explained in the spirit of Technology Connections. Not written or endorsed by Alec Watson; the puns are this page's own fault.</p>
+    </article>
+
+    <div class="scroller" id="scroller">
+      <div class="status" id="status">Laying out the diagram…</div>
+      <div class="sizer" id="sizer"><div class="stage" id="stage"></div></div>
+    </div>
+    <div class="key" id="key"></div>
+  </section>
+
+  <footer>Drawn from the code in the repo, not from its docs. Boxes are sized and placed by <span class="mono">elkjs</span> from a model embedded in this page, so the diagrams are regenerated on every load.</footer>
+</div>
+
+<aside class="insp" id="insp" hidden aria-label="Selected element">
+  <button class="insp-close" id="inspclose" type="button" aria-label="Close">×</button>
+  <div id="inspbody"></div>
+</aside>
+<div id="measure" aria-hidden="true"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/elkjs@0.9.3/lib/elk.bundled.js"></script>
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   The model: every element once, then the views that show them.
+   ===================================================================== */
+const E = {
+  /* ---- people and outside systems ---- */
+  dev: {
+    kind: 'person', name: 'Developer',
+    desc: 'Tracks their own work hours and maintains this repo. The only user.',
+  },
+  early: {
+    kind: 'ext', name: 'EARLY API', tech: 'REST v4, api.early.app',
+    desc: 'Time-tracking service, formerly Timeular. Holds every time entry.',
+    more: 'All three clients sign in at POST /developer/sign-in with an API key and secret, then read GET /time-entries/{start}/{end} with the bearer token. Day bounds are taken in America/New_York and sent as UTC.',
+    src: ['android/app/src/main/java/com/kingdon/timetracker/ApiClient.kt', 'legacy/export.rb', 'legacy/spin-app/time-tracker-service/api/app.py'],
+  },
+  groq: {
+    kind: 'ext', name: 'Groq Console', tech: 'console.groq.com',
+    desc: 'Usage pages with LLM spend for today, this month and last month.',
+  },
+  github: {
+    kind: 'ext', name: 'GitHub Actions', tech: '4 workflows',
+    desc: 'Tests each part on pushes and pull requests to main, and builds a debug APK.',
+    more: 'android-ci runs cargo test, clippy and the Gradle JVM tests. android-build compiles brain.wasm, assembles the debug APK and uploads it as time-carburetor-debug-apk. dashboard-ci runs the web tests and build plus the Python unit tests. ruby-ci runs Minitest. Each workflow is filtered by path.',
+    src: ['.github/workflows/android-ci.yml', '.github/workflows/android-build.yml', '.github/workflows/dashboard-ci.yml', '.github/workflows/ruby-ci.yml'],
+  },
+  system: {
+    kind: 'system', name: 'Time Carburetor',
+    desc: 'Shows how tracked hours compare with an 8-hour weekday target, the billable mix, and a rolling comp-time balance.',
+    more: 'One repo, two flows. The Android flow is current. The legacy flow still produces the daily CLI report and closes each month into the archive.',
+    src: ['README.md', 'LEGACY.md', 'Makefile'],
+  },
+
+  /* ---- containers ---- */
+  android: {
+    kind: 'container', name: 'Android app', tech: 'Kotlin, Jetpack Compose',
+    desc: 'The “ignorant host”: draws the dashboard, stores credentials, calls EARLY. Holds no business math.',
+    more: 'Package com.kingdon.timetracker, version 0.7.0 (versionCode 4), minSdk 26. Its JVM unit tests run the real brain.wasm in Chicory, so they need no emulator.',
+    src: ['android/app/src/main/java/com/kingdon/timetracker/', 'android/app/build.gradle.kts', 'android/app/src/test/'],
+  },
+  brain: {
+    kind: 'container', name: 'WASM brain', tech: 'Rust, wasm32-wasip1',
+    desc: 'All the math: Eastern-time dates, weekday targets, six-day mixture, rolling comp. Runs inside the app.',
+    more: 'make build-brain compiles it and copies it to android/app/src/main/assets/brain.wasm, which is not committed. It runs in-process in the Chicory interpreter. The WIT file documents the three functions; the real ABI is C exports over two static 1 MB buffers.',
+    src: ['brain/src/', 'brain/wit/time-tracker.wit', 'brain/Cargo.toml'],
+  },
+  asset: {
+    kind: 'store', name: 'Bundled history', tech: 'JSON asset, committed',
+    desc: 'history_summary.json: one record per closed month. The app’s only source of history.',
+    more: 'The only tracked output of month close. A month that is not committed here is missing from the next APK, and the app then reports it as missing rather than guessing.',
+    src: ['android/app/src/main/assets/history_summary.json'],
+  },
+  cli: {
+    kind: 'container', name: 'Ruby CLI & archiver', tech: 'Ruby scripts behind make',
+    desc: 'Exports entries to CSV or JSON, closes months into the archive, builds the history summary, gates releases.',
+    more: 'Plain make runs the month report. Credentials come from .env.local. Tested with Minitest in legacy/test.',
+    src: ['legacy/export.rb', 'legacy/generate_summary.rb', 'legacy/release_check.rb', 'legacy/hack/', 'legacy/test/', 'Makefile'],
+  },
+  history: {
+    kind: 'store', name: 'History archive', tech: 'CSV files, gitignored',
+    desc: 'One YYYY_MM_history.csv of billable entries per closed month, from November 2024. The source of truth.',
+    more: 'An archived month is never refreshed. To pick up a correction made in EARLY after month close, delete that month’s CSV and run make summary-json again.',
+    src: ['history/'],
+  },
+  webdata: {
+    kind: 'store', name: 'Dashboard data', tech: 'JSON files in web/public',
+    desc: 'data.json, six.json and history_summary.json (generated, gitignored), plus groq_summary.json.',
+    more: 'Vite copies these into web/dist, so the dashboard can fall back to them. The Spin API also mounts the history and Groq summaries as files.',
+    src: ['web/public/'],
+  },
+  spinapi: {
+    kind: 'container', name: 'Spin API', tech: 'Python Wasm component, Spin 4',
+    desc: 'Serves /api/data, six, month, history and groq. Reads EARLY live; history and Groq come from mounted files.',
+    more: 'Built by componentize-py 0.25.1 with spin-sdk 4.0.0 from a uv-managed venv. Outbound HTTP is limited to api.early.app. Credentials arrive as Spin variables.',
+    src: ['legacy/spin-app/time-tracker-service/spin.toml', 'legacy/spin-app/time-tracker-service/api/'],
+  },
+  web: {
+    kind: 'container', name: 'Web dashboard', tech: 'React 19, Vite, TypeScript',
+    desc: 'Single-page dashboard: gauges, activity stream, trend chart. Served by the spin-fileserver component.',
+    more: 'Built to web/dist and mounted at / by the prebuilt spin_static_fs.wasm in the same Spin app. It re-implements the rolling-comp window in TypeScript so that web and app agree.',
+    src: ['web/src/', 'web/test/', 'web/vite.config.ts'],
+  },
+  scraper: {
+    kind: 'container', name: 'Groq scraper', tech: 'Node, Playwright',
+    desc: 'Opens Chromium with a saved session, waits for a manual login, then reads the usage totals.',
+    src: ['scripts/groq-scraper.mjs', 'legacy/hack/groq-billing.sh'],
+  },
+
+  /* ---- components: Android app ---- */
+  mainactivity: {
+    kind: 'component', name: 'MainActivity', tech: 'ComponentActivity',
+    desc: 'Entry point. Loads the brain once, sets the Compose content, hands the brain to the ViewModel.',
+    src: ['android/app/src/main/java/com/kingdon/timetracker/MainActivity.kt'],
+  },
+  ui: {
+    kind: 'component', name: 'Compose UI', tech: 'Jetpack Compose, Material 3',
+    desc: 'TimeTrackerApp, OnboardingScreen, DashboardScreen, and the gauge and chart composables.',
+    more: 'CarburetorGauge, MixtureGauge, MixtureChart and TrendChart are drawn on Canvas. Scheduled entries appear dimmed with a “Coming soon!” tag.',
+    src: ['android/app/src/main/java/com/kingdon/timetracker/MainActivity.kt'],
+  },
+  viewmodel: {
+    kind: 'component', name: 'TimeTrackerViewModel', tech: 'ViewModel, StateFlow',
+    desc: 'Runs each load: credentials, entries, three brain calls, then UiState. Owns the month being viewed.',
+    more: 'UiState is Onboarding, Loading, Dashboard or Error. The six-day fetch only happens for the current month.',
+    src: ['android/app/src/main/java/com/kingdon/timetracker/MainActivity.kt'],
+  },
+  apiclient: {
+    kind: 'component', name: 'ApiClient', tech: 'OkHttp',
+    desc: 'Signs in and fetches entries for a date range, with day bounds taken in America/New_York.',
+    src: ['android/app/src/main/java/com/kingdon/timetracker/ApiClient.kt'],
+  },
+  brainhost: {
+    kind: 'component', name: 'BrainHost', tech: 'Chicory, WASI preview 1',
+    desc: 'Loads brain.wasm from assets. Copies JSON into the input buffer, calls an export, reads the result string.',
+    more: 'Calls are synchronized because the module has one input buffer and one result buffer.',
+    src: ['android/app/src/main/java/com/kingdon/timetracker/BrainHost.kt'],
+  },
+  secrets: {
+    kind: 'component', name: 'SecretsManager', tech: 'EncryptedSharedPreferences',
+    desc: 'Keeps the EARLY key and secret encrypted on the device with AES-256.',
+    src: ['android/app/src/main/java/com/kingdon/timetracker/Secrets.kt'],
+  },
+
+  /* ---- components: brain ---- */
+  abi: {
+    kind: 'component', name: 'Export surface', tech: 'lib.rs, extern "C"',
+    desc: 'Three compute_* exports and two buffer-pointer getters. JSON in, JSON out, failures as {"error"}.',
+    src: ['brain/src/lib.rs', 'brain/wit/time-tracker.wit'],
+  },
+  targets: {
+    kind: 'component', name: 'targets', tech: 'Rust module',
+    desc: 'compute_target: weekdays × 8 h through today, billable hours, and scheduled future hours kept apart.',
+    src: ['brain/src/targets.rs'],
+  },
+  six: {
+    kind: 'component', name: 'six_mixture', tech: 'Rust module',
+    desc: 'Billable and nonbillable hours for each of the six days ending today.',
+    src: ['brain/src/six_mixture.rs'],
+  },
+  moving: {
+    kind: 'component', name: 'moving_average', tech: 'Rust module',
+    desc: '4-month moving average, and the rolling comp: five calendar months before the view month plus the live month.',
+    more: 'A month that is not on file is never replaced by an older one. It is returned in missing_months instead.',
+    src: ['brain/src/moving_average.rs'],
+  },
+  rawentry: {
+    kind: 'component', name: 'raw_entry', tech: 'Rust module, serde',
+    desc: 'The EARLY entry shape: duration, nonbillable tag, and the UTC to Eastern date with its own DST rule.',
+    src: ['brain/src/raw_entry.rs'],
+  },
+
+  /* ---- components: Ruby CLI ---- */
+  make: {
+    kind: 'component', name: 'Makefile & hack scripts', tech: 'make, bash',
+    desc: 'Entry points: this (the default), today, weekly, six, run, summary-json, prep-data, release-check.',
+    src: ['Makefile', 'legacy/hack/'],
+  },
+  exporter: {
+    kind: 'component', name: 'EarlyExporter', tech: 'Ruby, Net::HTTP',
+    desc: 'Parses the range (@, w, 6, ^, ^^ or YYYY M), fetches, filters by billable tag, writes CSV or JSON, prints progress.',
+    src: ['legacy/export.rb'],
+  },
+  summary: {
+    kind: 'component', name: 'SummaryGenerator', tech: 'Ruby',
+    desc: 'Backfills finished months, totals each CSV against its weekday target, adds the 4-month average.',
+    more: 'For months before April 2026 it keeps the old rule that leaves the last day of the month out of the target, so past balances do not move.',
+    src: ['legacy/generate_summary.rb'],
+  },
+  relcheck: {
+    kind: 'component', name: 'ReleaseCheck', tech: 'Ruby, git',
+    desc: 'Fails unless the Android asset covers the closed months and is committed, and the versions match the CHANGELOG.',
+    src: ['legacy/release_check.rb'],
+  },
+  reports: {
+    kind: 'store', type: 'Files', name: 'CSV reports', tech: 'repo root, gitignored',
+    desc: 'this_month.csv, today.csv, weekly.csv, six.csv and output.csv.',
+  },
+  versions: {
+    kind: 'store', type: 'Files', name: 'Version strings', tech: 'tracked',
+    desc: 'versionName in build.gradle.kts, both package.json files, and the top CHANGELOG heading.',
+    src: ['android/app/build.gradle.kts', 'package.json', 'web/package.json', 'CHANGELOG.md'],
+  },
+
+  /* ---- components: dashboard ---- */
+  handler: {
+    kind: 'component', name: 'HttpHandler', tech: 'Python, spin_sdk.http',
+    desc: 'Routes /api/*. Signs in to EARLY on each request, shapes entries with Eastern dates, serves the mounted summaries.',
+    src: ['legacy/spin-app/time-tracker-service/api/app.py'],
+  },
+  progress: {
+    kind: 'component', name: 'month_progress', tech: 'Python module',
+    desc: 'compute_progress: month-to-date totals against the weekday target. Future entries are scheduled, not counted.',
+    more: 'Kept free of spin_sdk so that plain unittest can load it.',
+    src: ['legacy/spin-app/time-tracker-service/api/month_progress.py', 'legacy/spin-app/time-tracker-service/api/test_month_progress.py'],
+  },
+  app: {
+    kind: 'component', name: 'App', tech: 'React component',
+    desc: 'Fetches the four feeds with static fallbacks, pages months, renders gauges, activity stream and trend chart.',
+    src: ['web/src/App.tsx'],
+  },
+  modal: {
+    kind: 'component', name: 'DashboardModal', tech: 'React component',
+    desc: 'Detail views for pacing, bank, energy and history. Loads a past month on demand.',
+    src: ['web/src/components/DashboardModal.tsx'],
+  },
+  gauges: {
+    kind: 'component', name: 'Gauge & FuelGauge', tech: 'React, SVG',
+    desc: 'The dials: two Gauge instances, and FuelGauge for the billable and nonbillable mixture.',
+    src: ['web/src/components/Gauge.tsx', 'web/src/components/FuelGauge.tsx'],
+  },
+  rolling: {
+    kind: 'component', name: 'rollingComp', tech: 'TypeScript module',
+    desc: 'rollingWindow and missingMonthsLabel. Mirrors the brain’s moving_average so web and app agree.',
+    src: ['web/src/lib/rollingComp.ts', 'web/test/rollingComp.test.ts'],
+  },
+  scheduled: {
+    kind: 'component', name: 'scheduled', tech: 'TypeScript module',
+    desc: 'isScheduled, countedEntries, weekdaysThrough: keeps future-dated entries out of the totals.',
+    src: ['web/src/lib/scheduled.ts', 'web/test/scheduled.test.ts'],
+  },
+};
+
+/* Edges are [from, to, label, technology, step]. */
+const VIEWS = {
+  idea: {
+    lvl: 'Start', tab: 'How it works', title: 'What is a Time Carburetor?',
+    blurb: 'The short version: it tells you whether you have worked enough. The long version involves an engine part, a different engine part, and a calendar.',
+    article: true,
+  },
+
+  context: {
+    lvl: 'L1', tab: 'System context', title: 'System context',
+    blurb: 'Who uses Time Carburetor and what it depends on. Everything inside the blue box is this repo.',
+    tree: ['dev', 'github', 'system', 'early', 'groq'],
+    zoom: { system: 'containers' },
+    edges: [
+      ['dev', 'system', 'Checks pace, mixture and comp balance'],
+      ['dev', 'early', 'Logs time entries'],
+      ['dev', 'github', 'Pushes commits and pull requests'],
+      ['github', 'system', 'Tests and builds'],
+      ['system', 'early', 'Signs in and reads time entries', 'HTTPS, JSON'],
+      ['system', 'groq', 'Scrapes usage totals', 'Playwright, manual login'],
+    ],
+  },
+
+  containers: {
+    lvl: 'L2', tab: 'Containers', title: 'Containers',
+    blurb: 'The separately built and run pieces, and the files they pass between them. The Android flow is current; the legacy flow still closes each month and feeds the app its history.',
+    tree: [
+      'dev',
+      { id: 'b-system', name: 'Time Carburetor', type: 'Software system', children: [
+        { id: 'g-android', name: 'Android flow', type: 'current', soft: true, children: ['android', 'brain'] },
+        { id: 'g-legacy', name: 'Legacy flow', type: 'CLI and web', soft: true, children: ['cli', 'web', 'scraper', 'spinapi', 'history', 'webdata'] },
+        'asset',   // outside both groups on purpose: it is where the two flows meet
+      ] },
+      'early', 'groq',
+    ],
+    zoom: { android: 'android', brain: 'android', cli: 'ruby', spinapi: 'dashboard', web: 'dashboard' },
+    edges: [
+      ['dev', 'android', 'Views the dashboard, enters API credentials'],
+      ['dev', 'cli', 'Runs make targets', 'shell'],
+      ['dev', 'web', 'Views the dashboard', 'browser, localhost:3000'],
+      ['dev', 'scraper', 'Runs it and logs in by hand'],
+      ['android', 'brain', 'Calls three compute functions', 'JSON over shared buffers'],
+      ['android', 'asset', 'Reads on every load', 'APK asset'],
+      ['android', 'early', 'Signs in, reads entries', 'HTTPS, OkHttp'],
+      ['cli', 'early', 'Signs in, reads entries', 'HTTPS, Net::HTTP'],
+      ['cli', 'history', 'Writes closed months, reads them back', 'CSV'],
+      ['cli', 'asset', 'Writes at month close', 'make summary-json'],
+      ['cli', 'webdata', 'Writes data, six and history JSON', 'make prep-data'],
+      ['web', 'spinapi', 'Fetches /api/*', 'HTTP, JSON'],
+      ['web', 'webdata', 'Falls back to the static copies', 'HTTP'],
+      ['spinapi', 'early', 'Signs in, reads entries', 'HTTPS, Spin outbound'],
+      ['spinapi', 'webdata', 'Reads history and Groq summaries', 'mounted files'],
+      ['scraper', 'groq', 'Reads the usage pages', 'Chromium'],
+      ['scraper', 'webdata', 'Writes groq_summary.json'],
+    ],
+  },
+
+  android: {
+    lvl: 'L3', tab: 'Android app + brain', title: 'Components: Android app and WASM brain',
+    blurb: 'The app fetches and draws; every number comes back from the brain. The only way across the boundary is a JSON string in one buffer and a JSON string out of another.',
+    tree: [
+      'dev',
+      { id: 'b-android', name: 'Android app', type: 'Container: Kotlin, Jetpack Compose', children: ['mainactivity', 'ui', 'viewmodel', 'secrets', 'apiclient', 'brainhost'] },
+      { id: 'b-brain', name: 'WASM brain', type: 'Container: Rust, wasm32-wasip1', children: ['abi', 'targets', 'six', 'moving', 'rawentry'] },
+      'asset', 'early',
+    ],
+    edges: [
+      ['dev', 'ui', 'Taps, pages months, refreshes'],
+      ['mainactivity', 'ui', 'Sets the content'],
+      ['mainactivity', 'viewmodel', 'initBrain'],
+      ['mainactivity', 'brainhost', 'Creates once at launch'],
+      ['ui', 'viewmodel', 'Sends events, collects UiState', 'StateFlow'],
+      ['viewmodel', 'secrets', 'Loads, saves, clears credentials'],
+      ['viewmodel', 'apiclient', 'fetchTimeEntries'],
+      ['viewmodel', 'brainhost', 'Monthly target, six mixture, moving average', 'JSON strings'],
+      ['viewmodel', 'asset', 'Reads months', 'assets.open'],
+      ['apiclient', 'early', 'Sign-in, then time entries', 'HTTPS, JSON'],
+      ['brainhost', 'abi', 'Writes input, calls export, reads result', 'Chicory'],
+      ['abi', 'targets', 'compute_target'],
+      ['abi', 'six', 'compute_six_mixture'],
+      ['abi', 'moving', 'compute_history_summary'],
+      ['targets', 'rawentry', 'Duration, date, tag'],
+      ['six', 'rawentry', 'Duration, date, tag'],
+    ],
+  },
+
+  ruby: {
+    lvl: 'L3', tab: 'Ruby CLI & archiver', title: 'Components: Ruby CLI and archiver',
+    blurb: 'Three Ruby classes behind make. Besides the daily report, this is where a finished month becomes a CSV, then a JSON summary, then a release that is allowed to ship.',
+    tree: [
+      'dev',
+      { id: 'b-cli', name: 'Ruby CLI & archiver', type: 'Container: Ruby scripts behind make', children: ['make', 'summary', 'relcheck', 'exporter'] },
+      'early', 'reports', 'history', 'webdata', 'asset', 'versions',
+    ],
+    edges: [
+      ['dev', 'make', 'make this, weekly, six, summary-json, release-check'],
+      ['make', 'exporter', 'Runs with a date range', '.env.local'],
+      ['make', 'summary', 'summary-json, prep-data'],
+      ['make', 'relcheck', 'release-check'],
+      ['summary', 'exporter', 'Backfills a month; reuses its helpers'],
+      ['exporter', 'early', 'Signs in, reads entries', 'HTTPS, JSON'],
+      ['exporter', 'reports', 'Writes CSV, prints progress'],
+      ['exporter', 'history', 'Writes a closed month'],
+      ['exporter', 'webdata', 'Writes data.json, six.json'],
+      ['summary', 'history', 'Reads every month'],
+      ['summary', 'webdata', 'Writes history_summary.json'],
+      ['summary', 'asset', 'Writes history_summary.json'],
+      ['relcheck', 'asset', 'Checks coverage and that it is committed', 'git status'],
+      ['relcheck', 'versions', 'Checks they agree'],
+    ],
+  },
+
+  dashboard: {
+    lvl: 'L3', tab: 'Web dashboard', title: 'Components: Spin API and web dashboard',
+    blurb: 'One Spin app with two components: a Python API and a file server for the React build. The page prefers the live API and falls back to the JSON files exported before the build.',
+    tree: [
+      'dev',
+      { id: 'b-web', name: 'Web dashboard', type: 'Container: React 19, Vite, TypeScript', children: ['app', 'modal', 'gauges', 'rolling', 'scheduled'] },
+      { id: 'b-spin', name: 'Spin API', type: 'Container: Python Wasm component, Spin 4', children: ['handler', 'progress'] },
+      'webdata', 'early',
+    ],
+    edges: [
+      ['dev', 'app', 'Views in a browser', 'localhost:3000'],
+      ['app', 'modal', 'Opens a detail view'],
+      ['app', 'gauges', 'Renders the dials'],
+      ['app', 'rolling', 'Rolling window, missing months'],
+      ['app', 'scheduled', 'Counted entries, weekdays'],
+      ['app', 'handler', 'GET /api/data, six, history, groq, month', 'fetch, JSON'],
+      ['app', 'webdata', 'Falls back to /data.json and the rest', 'static files'],
+      ['modal', 'handler', 'GET /api/month'],
+      ['handler', 'progress', 'compute_progress'],
+      ['handler', 'webdata', 'Reads history and Groq summaries', 'mounted files'],
+      ['handler', 'early', 'Sign-in, then time entries', 'HTTPS, Spin outbound'],
+    ],
+  },
+
+  monthclose: {
+    lvl: 'Dyn', tab: 'Month close', title: 'Dynamic: month close to release',
+    blurb: 'How a finished month reaches the phone. The app never reads the archive itself, so a month that is not committed in the bundled asset is missing from the next APK.',
+    dynamic: true,
+    tree: ['dev', 'cli', 'github', 'early', 'history', 'asset', 'android'],
+    zoom: { cli: 'ruby', android: 'android' },
+    edges: [
+      ['dev', 'cli', 'make summary-json', null, 1],
+      ['cli', 'early', 'Fetches each finished month that has no CSV yet', null, 2],
+      ['cli', 'history', 'Writes YYYY_MM_history.csv', null, 3],
+      ['cli', 'asset', 'Rewrites history_summary.json', null, 4],
+      ['dev', 'asset', 'Commits the asset', 'git', 5],
+      ['dev', 'cli', 'make release-check', null, 6],
+      ['cli', 'asset', 'Verifies it runs through last month and is committed', null, 7],
+      ['dev', 'github', 'Merges to main, then tags', null, 8],
+      ['github', 'android', 'Builds brain.wasm and the APK with the asset inside', null, 9],
+      ['android', 'asset', 'Reads the bundled history on every load', null, 10],
+    ],
+  },
+};
+
+const ORDER = ['idea', 'context', 'containers', 'android', 'ruby', 'dashboard', 'monthclose'];
+const HOME = 'idea';
+const TYPE = { person: 'Person', system: 'Software system', ext: 'External system', container: 'Container', store: 'Container', component: 'Component' };
+const KEY = [
+  ['person', 'Person'], ['system', 'Software system'], ['ext', 'External system'],
+  ['container', 'Container'], ['store', 'Data store'], ['component', 'Component'],
+];
+const ICON_ZOOM = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14M5 7h4M7 5v4"/></svg>';
+
+/* =====================================================================
+   Rendering
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+const SVG = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, cls) => { const n = document.createElementNS(SVG, tag); if (cls) n.setAttribute('class', cls); return n; };
+
+const tabs = $('tabs'), stage = $('stage'), sizer = $('sizer'), scroller = $('scroller');
+const statusEl = $('status'), measure = $('measure'), insp = $('insp'), inspBody = $('inspbody');
+
+const story = $('story'), keyEl = $('key'), ctls = document.querySelector('.ctls');
+
+const state = { view: HOME, fit: true, selected: null };
+let cur = null;      // what is on the stage right now
+let token = 0;       // guards against a slow layout landing after a newer one
+
+const typeOf = (e) => e.type || TYPE[e.kind];
+const typeLine = (e) => '[' + typeOf(e) + (e.tech ? ': ' + e.tech : '') + ']';
+
+// The plain options every attempt uses. Do not add considerModelOrder here:
+// elkjs 0.9.3 throws on it when two sibling boundaries are joined by an edge.
+const BASIC = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'DOWN',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.spacing.nodeNode': '34',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '34',
+  'elk.spacing.edgeNode': '22',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '20',
+  'elk.spacing.edgeEdge': '16',
+  'elk.layered.spacing.edgeEdgeBetweenLayers': '14',
+  'elk.spacing.edgeLabel': '4',
+  'elk.spacing.labelLabel': '6',
+};
+// Tuning that makes a nicer picture. If ELK rejects it, the layout is retried with BASIC alone.
+const TUNED = Object.assign({}, BASIC, {
+  'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+  'elk.layered.thoroughness': '30',
+});
+
+function buildTabs() {
+  for (const id of ORDER) {
+    const v = VIEWS[id];
+    const b = el('button', 'tab');
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.dataset.view = id;
+    b.append(el('span', 'lvl', v.lvl), el('span', '', v.tab));
+    b.addEventListener('click', () => go(id));
+    tabs.append(b);
+  }
+}
+
+function go(id) {
+  if (!VIEWS[id]) id = HOME;
+  if (location.hash !== '#' + id) { location.hash = id; return; }   // hashchange renders
+  state.view = id;
+  render();
+}
+
+function nodeEl(id, view) {
+  const e = E[id];
+  const n = el('div', 'node ' + e.kind);
+  n.dataset.id = id;
+  n.tabIndex = 0;
+  n.setAttribute('role', 'button');
+  n.setAttribute('aria-label', e.name + ', ' + typeLine(e));
+  if (e.kind === 'person') n.append(el('div', 'head'));
+  const card = el('div', 'card');
+  card.append(el('span', 'n-name', e.name), el('span', 'n-type', typeLine(e)), el('span', 'n-desc', e.desc));
+  const target = view.zoom && view.zoom[id];
+  if (target) {
+    n.classList.add('zoomable');
+    const z = el('button', 'zoom');
+    z.type = 'button';
+    z.title = 'Zoom in: ' + VIEWS[target].title;
+    z.setAttribute('aria-label', z.title);
+    z.innerHTML = ICON_ZOOM;
+    z.addEventListener('click', (ev) => { ev.stopPropagation(); go(target); });
+    card.append(z);
+    n.addEventListener('dblclick', () => go(target));
+  }
+  n.append(card);
+  n.addEventListener('click', (ev) => { ev.stopPropagation(); select(state.selected === id ? null : id); });
+  n.addEventListener('keydown', (ev) => {
+    if (ev.target !== n) return;
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(id); }
+  });
+  return n;
+}
+
+function labelEl(edge) {
+  const [, , text, tech, step] = edge;
+  const l = el('div', 'elabel');
+  if (step != null) l.append(el('span', 'step', String(step)));
+  l.append(document.createTextNode(text));
+  if (tech) l.append(el('span', 'tech', '[' + tech + ']'));
+  return l;
+}
+
+function roundedPath(pts, r) {
+  let d = 'M' + pts[0].x + ',' + pts[0].y;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1], p = pts[i], b = pts[i + 1];
+    const da = Math.hypot(a.x - p.x, a.y - p.y), db = Math.hypot(b.x - p.x, b.y - p.y);
+    if (!da || !db) continue;
+    const rr = Math.min(r, da / 2, db / 2);
+    const ax = p.x + (a.x - p.x) * rr / da, ay = p.y + (a.y - p.y) * rr / da;
+    const bx = p.x + (b.x - p.x) * rr / db, by = p.y + (b.y - p.y) * rr / db;
+    d += ' L' + ax + ',' + ay + ' Q' + p.x + ',' + p.y + ' ' + bx + ',' + by;
+  }
+  const z = pts[pts.length - 1];
+  return d + ' L' + z.x + ',' + z.y;
+}
+
+function arrow(pts) {
+  const b = pts[pts.length - 1], a = pts[pts.length - 2];
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+  const L = 9.5, W = 4.4;
+  const bx = b.x - ux * L, by = b.y - uy * L;
+  const tip = 'M' + b.x + ',' + b.y + ' L' + (bx - uy * W) + ',' + (by + ux * W) + ' L' + (bx + uy * W) + ',' + (by - ux * W) + ' Z';
+  const cut = Math.min(L - 2, len - 1);
+  const short = pts.slice(0, -1).concat([{ x: b.x - ux * cut, y: b.y - uy * cut }]);
+  return { tip, short };
+}
+
+async function render() {
+  const my = ++token;
+  const view = VIEWS[state.view];
+
+  for (const t of tabs.children) t.setAttribute('aria-selected', String(t.dataset.view === state.view));
+  $('vtitle').textContent = view.title;
+  $('vblurb').textContent = view.blurb;
+  document.title = view.title + ' · Time Tracker in C4';
+  select(null);
+
+  // The opening view is prose, not a diagram: swap the article in and stop.
+  const isArticle = !!view.article;
+  story.hidden = !isArticle;
+  scroller.hidden = keyEl.hidden = ctls.hidden = isArticle;
+  if (isArticle) { cur = null; return; }
+
+  stage.replaceChildren();
+  stage.classList.remove('has-sel');
+  sizer.style.width = sizer.style.height = '0px';
+  statusEl.hidden = false;
+  statusEl.className = 'status';
+  statusEl.textContent = 'Laying out the diagram…';
+  buildKey(view);
+
+  if (typeof ELK === 'undefined') {
+    statusEl.className = 'status err';
+    statusEl.textContent = 'The layout library (elkjs) could not be loaded from cdn.jsdelivr.net, so the diagram cannot be drawn.';
+    return;
+  }
+
+  // 1. Build the boxes and labels off-stage and measure them.
+  const ids = [], bounds = [], parentOf = {};
+  (function walk(items, parent) {
+    for (const it of items) {
+      if (typeof it === 'string') { ids.push(it); parentOf[it] = parent; }
+      else { bounds.push(it); parentOf[it.id] = parent; walk(it.children, it.id); }
+    }
+  })(view.tree, 'root');
+
+  measure.replaceChildren();
+  const nodes = {};
+  for (const id of ids) { nodes[id] = nodeEl(id, view); measure.append(nodes[id]); }
+  const labels = view.edges.map(labelEl);
+  labels.forEach((l) => measure.append(l));
+
+  const size = {};
+  for (const id of ids) size[id] = { w: nodes[id].offsetWidth, h: nodes[id].offsetHeight };
+  // offsetWidth, not getBoundingClientRect: it stays in layout pixels whatever zoom or transform applies.
+  const lsize = labels.map((l) => ({ w: l.offsetWidth + 1, h: l.offsetHeight }));
+  labels.forEach((l, i) => { l.style.width = lsize[i].w + 'px'; l.style.maxWidth = 'none'; });
+
+  // 2. Hand the graph to ELK: first with the tuned options, then with the plain ones.
+  const buildGraph = (opts) => {
+    const toElk = (it) => typeof it === 'string'
+      ? { id: it, width: size[it].w, height: size[it].h }
+      : { id: it.id, layoutOptions: Object.assign({}, opts, { 'elk.padding': '[top=' + (it.soft ? 40 : 52) + ',left=22,bottom=22,right=22]' }), children: it.children.map(toElk) };
+    return {
+      id: 'root',
+      layoutOptions: Object.assign({}, opts, {
+        'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+        'elk.padding': '[top=14,left=14,bottom=14,right=14]',
+      }, view.options || {}),
+      children: view.tree.map(toElk),
+      edges: view.edges.map((e, i) => ({
+        id: 'e' + i, sources: [e[0]], targets: [e[1]],
+        labels: [{ id: 'l' + i, text: e[2], width: lsize[i].w, height: lsize[i].h, layoutOptions: { 'elk.edgeLabels.inline': 'true' } }],
+      })),
+    };
+  };
+
+  let res, failure;
+  for (const opts of [TUNED, BASIC]) {
+    try { res = await new ELK().layout(buildGraph(opts)); break; }
+    catch (err) { failure = err; }
+    if (my !== token) return;
+  }
+  if (my !== token) return;
+  if (!res) {
+    statusEl.className = 'status err';
+    statusEl.textContent = 'Layout failed: ' + (failure && failure.message ? failure.message : failure);
+    return;
+  }
+
+  // 3. Absolute positions for everything.
+  const pos = { root: { x: 0, y: 0, w: res.width, h: res.height } };
+  const allEdges = [];
+  (function place(n, ox, oy) {
+    for (const e of n.edges || []) allEdges.push(e);
+    for (const c of n.children || []) {
+      pos[c.id] = { x: ox + c.x, y: oy + c.y, w: c.width, h: c.height };
+      place(c, ox + c.x, oy + c.y);
+    }
+  })(res, 0, 0);
+
+  const chain = (id) => { const c = []; for (let p = parentOf[id]; p; p = parentOf[p]) c.push(p); return c; };
+  const lca = (a, b) => { const cb = new Set(chain(b)); return chain(a).find((x) => cb.has(x)) || 'root'; };
+
+  // 4. Draw: boundaries, then edges, then labels, then boxes.
+  const frag = document.createDocumentFragment();
+  for (const b of bounds) {
+    const p = pos[b.id];
+    const d = el('div', 'boundary' + (b.soft ? ' soft' : ''));
+    d.style.cssText = 'left:' + p.x + 'px;top:' + p.y + 'px;width:' + p.w + 'px;height:' + p.h + 'px';
+    const lab = el('div', 'b-label');
+    lab.append(el('span', 'b-name', b.name), el('span', 'b-type', '[' + b.type + ']'));
+    d.append(lab);
+    frag.append(d);
+  }
+
+  const svg = svgEl('svg', 'edges');
+  svg.setAttribute('width', res.width);
+  svg.setAttribute('height', res.height);
+  svg.setAttribute('aria-hidden', 'true');
+  const edgeEls = [];
+  for (const e of allEdges) {
+    const i = Number(e.id.slice(1));
+    const def = view.edges[i];
+    const off = pos[e.container] || pos[lca(def[0], def[1])];
+    const g = svgEl('g', 'edge');
+    const sections = e.sections || [];
+    sections.forEach((s, k) => {
+      let pts = [s.startPoint].concat(s.bendPoints || [], [s.endPoint]).map((p) => ({ x: p.x + off.x, y: p.y + off.y }));
+      if (k === sections.length - 1) {
+        const a = arrow(pts);
+        pts = a.short;
+        const tip = svgEl('path', 'tip');
+        tip.setAttribute('d', a.tip);
+        g.append(tip);
+      }
+      const line = svgEl('path', 'line');
+      line.setAttribute('d', roundedPath(pts, 7));
+      g.prepend(line);
+    });
+    svg.append(g);
+    edgeEls[i] = g;
+    for (const l of e.labels || []) {
+      labels[i].style.left = (l.x + off.x) + 'px';
+      labels[i].style.top = (l.y + off.y) + 'px';
+    }
+  }
+  frag.append(svg);
+  labels.forEach((l) => frag.append(l));
+  for (const id of ids) {
+    nodes[id].style.left = pos[id].x + 'px';
+    nodes[id].style.top = pos[id].y + 'px';
+    frag.append(nodes[id]);
+  }
+
+  statusEl.hidden = true;
+  stage.replaceChildren(frag);
+  stage.style.width = res.width + 'px';
+  stage.style.height = res.height + 'px';
+  cur = { view, nodes, labels, edgeEls, W: res.width, H: res.height };
+  applyScale();
+  scroller.scrollTo(0, 0);
+}
+
+function applyScale() {
+  if (!cur) return;
+  const avail = scroller.clientWidth - 36;
+  const s = state.fit ? Math.min(1, Math.max(0.4, avail / cur.W)) : 1;
+  stage.style.transform = 'scale(' + s + ')';
+  sizer.style.width = Math.ceil(cur.W * s) + 'px';
+  sizer.style.height = Math.ceil(cur.H * s) + 'px';
+  $('zoomval').textContent = Math.round(s * 100) + '%';
+}
+
+function buildKey(view) {
+  const key = $('key');
+  key.replaceChildren();
+  const kinds = new Set();
+  let hasBoundary = false;
+  (function walk(items) {
+    for (const it of items) {
+      if (typeof it === 'string') kinds.add(E[it].kind);
+      else { hasBoundary = true; walk(it.children); }
+    }
+  })(view.tree);
+  key.append(el('b', '', 'Key'));
+  const item = (cls, text) => { const s = el('span', 'item'); s.append(el('span', 'sw ' + cls), document.createTextNode(text)); return s; };
+  for (const [k, label] of KEY) if (kinds.has(k)) key.append(item(k, label));
+  if (hasBoundary) key.append(item('boundary', 'Boundary'));
+  key.append(item('arrow', view.dynamic ? 'Step, in numbered order' : 'Relationship [technology]'));
+  const hint = el('span', 'hint');
+  hint.innerHTML = 'Click a box for details.' + (view.zoom ? ' ' + ICON_ZOOM + ' opens the next level down.' : '');
+  key.append(hint);
+}
+
+function select(id) {
+  state.selected = id;
+  if (!cur || !id) {
+    stage.classList.remove('has-sel');
+    for (const n of stage.querySelectorAll('.sel, .rel, .hot')) n.classList.remove('sel', 'rel', 'hot');
+    insp.hidden = true;
+    return;
+  }
+  for (const n of stage.querySelectorAll('.sel, .rel, .hot')) n.classList.remove('sel', 'rel', 'hot');
+  stage.classList.add('has-sel');
+  cur.nodes[id].classList.add('sel');
+  cur.view.edges.forEach((e, i) => {
+    if (e[0] !== id && e[1] !== id) return;
+    cur.edgeEls[i] && cur.edgeEls[i].classList.add('hot');
+    cur.labels[i].classList.add('hot');
+    cur.nodes[e[0] === id ? e[1] : e[0]].classList.add('rel');
+  });
+  inspect(id);
+}
+
+function inspect(id) {
+  const e = E[id], view = cur.view;
+  inspBody.replaceChildren();
+  inspBody.append(el('div', 'kind', typeOf(e) + (e.tech ? ' · ' + e.tech : '')), el('h3', '', e.name), el('p', '', e.desc));
+  if (e.more) inspBody.append(el('p', '', e.more));
+
+  if (e.src && e.src.length) {
+    inspBody.append(el('h4', '', 'In the repo'));
+    const ul = el('ul', 'paths');
+    for (const p of e.src) { const li = el('li'); li.append(el('code', '', p)); ul.append(li); }
+    inspBody.append(ul);
+  }
+
+  const rels = view.edges.filter((x) => x[0] === id || x[1] === id);
+  if (rels.length) {
+    inspBody.append(el('h4', '', 'In this view'));
+    const ul = el('ul', 'rels');
+    for (const r of rels) {
+      const out = r[0] === id, other = out ? r[1] : r[0];
+      const li = el('li');
+      li.append(el('span', 'dir', out ? '→' : '←'));
+      const body = el('span');
+      const link = el('button', 'link', E[other].name);
+      link.type = 'button';
+      link.addEventListener('click', () => { select(other); cur.nodes[other].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); });
+      body.append(link, document.createTextNode((r[4] != null ? ' · step ' + r[4] : '') + ': ' + r[2] + ' '));
+      if (r[3]) body.append(el('span', 'tech', '[' + r[3] + ']'));
+      li.append(body);
+      ul.append(li);
+    }
+    inspBody.append(ul);
+  }
+
+  const target = view.zoom && view.zoom[id];
+  if (target) {
+    const b = el('button', 'insp-zoom', 'Zoom in: ' + VIEWS[target].title);
+    b.type = 'button';
+    b.addEventListener('click', () => go(target));
+    inspBody.append(b);
+  }
+  insp.hidden = false;
+  insp.scrollTop = 0;
+}
+
+/* =====================================================================
+   Wiring
+   ===================================================================== */
+buildTabs();
+$('fitbtn').addEventListener('click', () => {
+  state.fit = !state.fit;
+  $('fitbtn').setAttribute('aria-pressed', String(state.fit));
+  $('fitbtn').textContent = state.fit ? 'Fit width' : 'Actual size';
+  applyScale();
+});
+$('inspclose').addEventListener('click', () => select(null));
+scroller.addEventListener('click', () => select(null));
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') select(null); });
+window.addEventListener('resize', applyScale);
+window.addEventListener('hashchange', () => { state.view = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : HOME; render(); });
+story.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-go]');
+  if (b) { go(b.dataset.go); window.scrollTo(0, 0); }
+});
+
+/* =====================================================================
+   The bench: the monthly target rule, run on July 2026.
+   Same rule as brain/src/targets.rs: eight hours for every weekday up to
+   and including today, and entries dated after today count toward nothing.
+   ===================================================================== */
+(function bench() {
+  const YEAR = 2026, MONTH = 6, DAYS = 31;                 // JS months are 0-based: 6 is July
+  const BOOKED = [20, 21, 22, 23];                         // Monday to Thursday
+  const date = (d) => new Date(Date.UTC(YEAR, MONTH, d));
+  const isWeekday = (d) => { const w = date(d).getUTCDay(); return w >= 1 && w <= 5; };
+  const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(1);
+
+  const cal = $('cal'), day = $('b-day'), hrs = $('b-hrs'), pto = $('b-pto');
+  for (const name of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) cal.append(el('div', 'hd', name));
+  for (let i = (date(1).getUTCDay() + 6) % 7; i > 0; i--) cal.append(el('div'));
+  const cells = [];
+  for (let d = 1; d <= DAYS; d++) {
+    const c = el('div', 'day');
+    c.append(document.createTextNode(String(d)), el('span', 'h'));
+    cal.append(c);
+    cells.push(c);
+  }
+
+  function draw() {
+    const today = +day.value, logged = +hrs.value, on = pto.checked;
+    let weekdays = 0;
+    for (let d = 1; d <= today; d++) if (isWeekday(d)) weekdays++;
+    const taken = on ? BOOKED.filter((d) => d <= today).length * 8 : 0;
+    const ahead = on ? BOOKED.filter((d) => d > today).length * 8 : 0;
+    const billable = logged + taken, expected = weekdays * 8, balance = billable - expected;
+
+    cells.forEach((c, i) => {
+      const d = i + 1, wd = isWeekday(d), booked = on && BOOKED.includes(d);
+      c.className = 'day' + (wd ? '' : ' we') + (wd && d <= today ? ' on' : '') + (booked && d > today ? ' soon' : '') + (d === today ? ' now' : '');
+      c.lastChild.textContent = !wd ? '' : booked ? (d <= today ? 'off 8h' : 'soon') : d <= today ? '8h' : '';
+    });
+
+    $('b-day-out').textContent = date(today).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+    $('b-hrs-out').textContent = logged.toFixed(1) + ' h';
+    $('r-weekdays').textContent = String(weekdays);
+    $('r-expected').textContent = expected + ' h';
+    $('r-billable').textContent = billable.toFixed(1) + ' h' + (taken ? ' (' + taken + ' h of it time off)' : '');
+    const bal = $('r-balance');
+    bal.textContent = signed(balance) + ' h';
+    bal.className = balance > 0 ? 'pos' : balance < 0 ? 'neg' : '';
+    $('r-verdict').textContent = balance === 0 ? 'Exactly on pace.'
+      : Math.abs(balance).toFixed(1) + ' hours ' + (balance > 0 ? 'ahead of' : 'behind') + ' schedule.';
+    const sched = $('r-sched');
+    sched.hidden = !ahead;
+    sched.textContent = 'Scheduled ahead, not counted yet: ' + ahead + ' h. Count them today, as the app did before v0.7.0, and this dial would read ' + signed(balance + ahead) + ' h.';
+    $('b-needle').style.transform = 'rotate(' + (Math.max(-1, Math.min(1, balance / 40)) * 90) + 'deg)';
+  }
+  for (const input of [day, hrs, pto]) input.addEventListener('input', draw);
+  draw();
+})();
+
+state.view = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : HOME;
+render();
+})();
+</script>
+</body>
+</html>
