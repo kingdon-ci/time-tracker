@@ -267,3 +267,21 @@ th {
 /* Status colors */
 .over { color: #4caf50; }
 .under { color: #f44336; }
+
+/* Scheduled entries (dated after today, e.g. PTO): listed, not counted yet */
+.scheduled-row {
+  opacity: 0.55;
+  font-style: italic;
+}
+
+.tag-soon {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px dashed #4caf50;
+  border-radius: 4px;
+  color: #4caf50;
+  font-size: 0.7em;
+  font-style: normal;
+  white-space: nowrap;
+}

@@ -8,6 +8,7 @@ This file provides guidance for AI assistants working in this repository.
 - `make spin-watch` - **Recommended Development Loop**. Runs exports, summary generation, builds frontend, and starts Spin with live reload.
 - `make spin-up` - Build and start the production Spin app.
 - `make spin-build` - Build the React frontend and Spin Wasm component.
+- `make spin-deps` - Create/refresh the uv virtualenv (`legacy/spin-app/time-tracker-service/.venv`) that provides `componentize-py` and `spin-sdk`. The Spin targets call this automatically.
 
 ### Data Archival (Ruby)
 - `make this` - Generate current month progress report (`this_month.csv`).
@@ -15,6 +16,7 @@ This file provides guidance for AI assistants working in this repository.
 - `make six` - Generate 6-day mixture report.
 - `make summary-json` - Update `web/public/history_summary.json` (includes auto-backfill).
 - `make test` - Run the Ruby test suite for date/filtering logic.
+- `make coverage` - Ruby coverage (simplecov, `COVERAGE=1`) and brain coverage (cargo-llvm-cov); HTML reports in `coverage/`. Needs `gem install --user-install simplecov -v '~> 0.22'`, `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview`.
 
 ### Environment Setup
 Required `.env.local`:
@@ -27,7 +29,7 @@ EARLY_API_SECRET=your_api_secret_here
 
 ### Components
 - **`web/`** - React/Vite/TypeScript frontend.
-- **`legacy/spin-app/`** - Python-based Wasm API (Spin framework).
+- **`legacy/spin-app/`** - Python-based Wasm API (Spin framework). The `componentize-py` CLI lives in the uv-managed `legacy/spin-app/time-tracker-service/.venv`; it is no longer installed through Homebrew.
 - **`legacy/export.rb`** - Core Ruby logic for API interaction and CSV archival.
 - **`legacy/generate_summary.rb`** - Pre-processes historical CSVs into JSON for the dashboard.
 - **`history/`** - Source of truth for historical records (`YYYY_MM_history.csv`).
@@ -37,6 +39,7 @@ EARLY_API_SECRET=your_api_secret_here
 - **Progress Calculation**: 8-hour workday standard (Mon-Fri).
 - **Historical Consistency**: A legacy 8-hour discount exists for months before April 2026; do not modify historical logic to preserve past balances.
 - **Live Data**: `web/public/*.json` are generated dynamically and excluded from Git.
+- **Python toolchain**: `componentize-py`/`spin-sdk` are pinned in `legacy/spin-app/time-tracker-service/api/requirements.txt` and installed with `uv` into the Spin app's own `.venv`. `componentize-py` locates the app's dependencies via `VIRTUAL_ENV`, so Spin builds must run with that venv active.
 
 ## Testing Standards
 - Ruby logic: Tested in `test/` using Minitest.

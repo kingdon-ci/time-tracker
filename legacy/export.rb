@@ -267,33 +267,28 @@ class EarlyExporter
       []
     end
 
-    # Calculate total hours worked
-    total_hours = 0.0
-    entries.each do |entry|
-      duration = calculate_duration(entry['duration'])
-      hours = parse_duration_to_hours(duration)
-      total_hours += hours
+    # Entries dated after today (e.g. PTO put on the calendar ahead of time)
+    # are scheduled, not worked: they must not count toward progress yet.
+    today = Date.today
+    counted, scheduled = entries.partition do |entry|
+      entry_date = entry_date_et(entry)
+      entry_date.nil? || entry_date <= today
     end
+    total_hours = sum_hours(counted)
+    scheduled_hours = sum_hours(scheduled)
 
-    # Determine effective end date for progress calculation
-    effective_end_date = case ARGV[0]
-    when '@'
-      end_date.to_date.next_day
+    # Preserve the "buggy" 8-hour discount for months before April 2026
+    # so we don't destroy historical comp time balances.
+    if start_date.year < 2026 || (start_date.year == 2026 && start_date.month < 4)
+      eff_end = end_date
     else
-      # Preserve the "buggy" 8-hour discount for months before April 2026
-      # so we don't destroy historical comp time balances.
-      if start_date.year < 2026 || (start_date.year == 2026 && start_date.month < 4)
-        eff_end = end_date
-      else
-        eff_end = end_date.next_day
-      end
-
-      # For current month, only count weekdays up to and including today
-      if Date.today >= start_date && Date.today <= end_date
-        eff_end = Date.today.next_day
-      end
-      eff_end
+      eff_end = end_date.next_day
     end
+
+    # Never expect hours for days that have not arrived yet: this stops the
+    # current month (and the "@" range) at today, and gives a future month
+    # no workdays at all.
+    effective_end_date = [eff_end, today.next_day].min
 
     # Count weekdays up to and including effective_end_date (end_date is exclusive in count_weekdays)
     weekdays = count_weekdays(start_date, effective_end_date)
@@ -307,12 +302,41 @@ class EarlyExporter
       expected_hours: expected_hours,
       percentage: percentage,
       hours_diff: hours_diff,
+      scheduled_hours: scheduled_hours,
       status: hours_diff >= 0 ? :over : :under,
       weekdays: weekdays,
       start_date: start_date,
       end_date: end_date,
       effective_end_date: effective_end_date
     }
+  end
+
+  def sum_hours(entries)
+    entries.sum { |entry| parse_duration_to_hours(calculate_duration(entry['duration'])) }
+  end
+
+  # The America/New_York calendar date an entry starts on, or nil if unknown.
+  # Early returns UTC timestamps without a zone designator.
+  def entry_date_et(entry)
+    started_at = entry.is_a?(Hash) ? entry.dig('duration', 'startedAt') : nil
+    return nil if started_at.nil? || started_at.empty?
+
+    started_at += 'Z' unless started_at =~ /(Z|[+-]\d{2}:?\d{2})\z/
+    utc = Time.parse(started_at).utc
+    offset_hours = us_eastern_dst?(utc.to_date) ? -4 : -5
+    (utc + offset_hours * 3600).to_date
+  rescue ArgumentError
+    nil
+  end
+
+  # US daylight saving time: second Sunday in March to first Sunday in November.
+  # Mirrors brain/src/raw_entry.rs so the CLI and the apps agree.
+  def us_eastern_dst?(date)
+    march_first = Date.new(date.year, 3, 1)
+    dst_start = march_first + ((7 - march_first.wday) % 7) + 7
+    november_first = Date.new(date.year, 11, 1)
+    dst_end = november_first + ((7 - november_first.wday) % 7)
+    date >= dst_start && date < dst_end
   end
 
   def format_progress_output(progress)
@@ -327,7 +351,10 @@ class EarlyExporter
     else
       "(excluding nonbillable)"
     end
-    "Progress: #{percentage.round(1)}% (#{hours_diff.round(1)} hours #{status_text}) #{filter_status}"
+    output = "Progress: #{percentage.round(1)}% (#{hours_diff.round(1)} hours #{status_text}) #{filter_status}"
+    scheduled_hours = progress[:scheduled_hours].to_f
+    output += "\nScheduled ahead (not counted yet): #{scheduled_hours.round(1)} hours" if scheduled_hours > 0
+    output
   end
 
   def calculate_duration(duration_obj)
@@ -364,7 +391,8 @@ class EarlyExporter
         duration: duration_str,
         duration_hours: parse_duration_to_hours(duration_str),
         note: entry.dig('note', 'text') || '',
-        nonbillable: entry_is_nonbillable?(entry)
+        nonbillable: entry_is_nonbillable?(entry),
+        date: entry_date_et(entry)&.iso8601
       }
     end
 

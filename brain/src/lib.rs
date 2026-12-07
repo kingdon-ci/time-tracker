@@ -13,35 +13,38 @@ static mut RESULT_BUFFER: [u8; 1048576] = [0; 1048576];
 
 #[no_mangle]
 pub extern "C" fn get_input_buffer_ptr() -> *mut u8 {
-    unsafe { INPUT_BUFFER.as_mut_ptr() }
+    (&raw mut INPUT_BUFFER).cast::<u8>()
 }
 
 #[no_mangle]
 pub extern "C" fn get_result_buffer_ptr() -> *const u8 {
-    unsafe { RESULT_BUFFER.as_ptr() }
+    (&raw const RESULT_BUFFER).cast::<u8>()
 }
 
-// Safely copy a string to the RESULT_BUFFER with null termination
+// Safely copy a string to the RESULT_BUFFER with null termination.
+// The module is single-threaded and the host only reads the buffer after the call
+// returns, so this is the only live reference to RESULT_BUFFER.
 unsafe fn write_result_str(s: &str) -> *const u8 {
+    let result_buffer = std::slice::from_raw_parts_mut((&raw mut RESULT_BUFFER).cast::<u8>(), 1048576);
     let bytes = s.as_bytes();
     if bytes.len() >= 1048575 {
         let err_msg = r#"{"error":"WASM output buffer overflow: Result size exceeds 1MB"}"#.as_bytes();
-        RESULT_BUFFER[..err_msg.len()].copy_from_slice(err_msg);
-        RESULT_BUFFER[err_msg.len()] = 0;
-        return RESULT_BUFFER.as_ptr();
+        result_buffer[..err_msg.len()].copy_from_slice(err_msg);
+        result_buffer[err_msg.len()] = 0;
+        return result_buffer.as_ptr();
     }
     let len = bytes.len();
-    RESULT_BUFFER[..len].copy_from_slice(&bytes[..len]);
-    RESULT_BUFFER[len] = 0; // Null terminator
-    RESULT_BUFFER.as_ptr()
+    result_buffer[..len].copy_from_slice(&bytes[..len]);
+    result_buffer[len] = 0; // Null terminator
+    result_buffer.as_ptr()
 }
 
 #[no_mangle]
 pub extern "C" fn compute_monthly_target(len: i32) -> *const u8 {
-    if len < 0 || len >= 1048576 {
+    if !(0..1048576).contains(&len) {
         return unsafe { write_result_str(r#"{"error":"Input size exceeds buffer limit of 1MB"}"#) };
     }
-    let input_bytes = unsafe { &INPUT_BUFFER[..len as usize] };
+    let input_bytes = unsafe { std::slice::from_raw_parts((&raw const INPUT_BUFFER).cast::<u8>(), len as usize) };
     let input_str = match std::str::from_utf8(input_bytes) {
         Ok(s) => s,
         Err(_) => return unsafe { write_result_str(r#"{"error":"Invalid UTF-8 in input"}"#) },
@@ -63,10 +66,10 @@ pub extern "C" fn compute_monthly_target(len: i32) -> *const u8 {
 
 #[no_mangle]
 pub extern "C" fn compute_six_mixture(len: i32) -> *const u8 {
-    if len < 0 || len >= 1048576 {
+    if !(0..1048576).contains(&len) {
         return unsafe { write_result_str(r#"{"error":"Input size exceeds buffer limit of 1MB"}"#) };
     }
-    let input_bytes = unsafe { &INPUT_BUFFER[..len as usize] };
+    let input_bytes = unsafe { std::slice::from_raw_parts((&raw const INPUT_BUFFER).cast::<u8>(), len as usize) };
     let input_str = match std::str::from_utf8(input_bytes) {
         Ok(s) => s,
         Err(_) => return unsafe { write_result_str(r#"{"error":"Invalid UTF-8 in input"}"#) },
@@ -88,10 +91,10 @@ pub extern "C" fn compute_six_mixture(len: i32) -> *const u8 {
 
 #[no_mangle]
 pub extern "C" fn compute_moving_average(len: i32) -> *const u8 {
-    if len < 0 || len >= 1048576 {
+    if !(0..1048576).contains(&len) {
         return unsafe { write_result_str(r#"{"error":"Input size exceeds buffer limit of 1MB"}"#) };
     }
-    let input_bytes = unsafe { &INPUT_BUFFER[..len as usize] };
+    let input_bytes = unsafe { std::slice::from_raw_parts((&raw const INPUT_BUFFER).cast::<u8>(), len as usize) };
     let input_str = match std::str::from_utf8(input_bytes) {
         Ok(s) => s,
         Err(_) => return unsafe { write_result_str(r#"{"error":"Invalid UTF-8 in input"}"#) },
@@ -140,7 +143,7 @@ mod tests {
         assert_eq!(output.progress.hours_diff, -37.5); // 10.5 - 48.0
         assert_eq!(output.entries.len(), 3);
         assert_eq!(output.entries[1].activity, "Break");
-        assert_eq!(output.entries[1].nonbillable, true);
+        assert!(output.entries[1].nonbillable);
     }
 
     #[test]

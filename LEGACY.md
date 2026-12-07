@@ -9,6 +9,7 @@ This document preserves the documentation and instructions for the legacy Spin-b
 - [Ruby](https://www.ruby-lang.org/) (for data archival scripts)
 - [Spin CLI](https://developer.fermyon.com/spin/v2/install) (for running the dashboard)
 - [Node.js & npm](https://nodejs.org/) (for frontend development)
+- [uv](https://docs.astral.sh/uv/) (for the Python component build: `componentize-py` + `spin-sdk`)
 - EARLY API credentials (API Key and Secret)
 
 ### Setup
